@@ -96,11 +96,14 @@ public class Change
         return touched;
     }
 
+    /// <summary>Optional page addresses and field names that the acceptance checks rely on. Approved along with the plan.</summary>
+    public string Interface => File.Exists(DocumentPath("interface")) ? File.ReadAllText(DocumentPath("interface")) : "";
+
     // ---- Approvals ----
 
     /// <summary>Ticking a box doesn't change the plan, so ticks are ignored.</summary>
     public string Hash(string document) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(File.ReadAllText(DocumentPath(document)).Replace("- [x]", "- [ ]"))))[..16];
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(File.ReadAllText(DocumentPath(document)).Replace("- [x]", "- [ ]") + (document == "plan" ? Interface : ""))))[..16];
 
     public static List<string> Unanswered(string spec)
     {

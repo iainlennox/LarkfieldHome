@@ -136,6 +136,7 @@ async Task<bool> DoTaskAsync(Change change, string title, string text, Action fi
         var prompt = Prompt("task").Replace("{task}", text).Replace("{name}", change.State.Name)
             .Replace("{criteria}", Regex.Matches(spec, @"\bAC\d+\b").Select(m => m.Value).Distinct().Count().ToString())
             .Replace("{notes}", change.State.Notes.Count == 0 ? "None. This is the first task." : string.Join('\n', change.State.Notes.TakeLast(8)))
+            .Replace("{interface}", change.Interface)
             .Replace("{rules}", File.ReadAllText(Path.Combine(change.Work, "AGENTS.md"))).Replace("{problem}", problem);
         var run = await AskNoahAsync(change, "build", prompt, false);
         var restored = await change.RestoreProtectedAsync();
@@ -194,9 +195,10 @@ async Task<bool> VerifyAsync(Change change, string checks)
         var trx = Directory.CreateTempSubdirectory("larkfield-trx-").FullName;
         try
         {
-            await using var app = await new Sandbox(image, change.Work).StartAppAsync(Path.Combine(change.Logs, $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-app.log"));
+            using var modelFolder = new TemporaryFolder("larkfield-model-");
+            await using var app = await new Sandbox(image, change.Work).StartAppAsync(modelFolder.Path, Path.Combine(change.Logs, $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-app.log"));
             await Shell.RunAsync("dotnet", ["test", checks, "--logger", "trx;LogFileName=r.trx", "--results-directory", trx], limit: TimeSpan.FromMinutes(10),
-                log: Path.Combine(change.Logs, $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-checks.log"), environment: new Dictionary<string, string> { ["APP_URL"] = app.Url });
+                log: Path.Combine(change.Logs, $"{DateTime.UtcNow:yyyyMMdd-HHmmss}-checks.log"), environment: new Dictionary<string, string> { ["APP_URL"] = app.Url, ["MODEL_SOCKET"] = Path.Combine(modelFolder.Path, "model.sock") });
             if (File.Exists(Path.Combine(trx, "r.trx")))
                 results = XDocument.Load(Path.Combine(trx, "r.trx")).Descendants().Where(e => e.Name.LocalName == "UnitTestResult")
                     .Select(e => ((string)e.Attribute("testName")!, (string?)e.Attribute("outcome") == "Passed")).OrderBy(r => r.Item1).ToList();

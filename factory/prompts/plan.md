@@ -1,4 +1,4 @@
-You are planning one change to the application in /work. The approved specification is at /work/docs/changes/{name}/spec.md. Read it, AGENTS.md and the code it touches. You can't change the application.
+You are planning one change to the application in /work. The approved specification is at /work/docs/changes/{name}/spec.md. Read it, AGENTS.md and the code it touches. If /work/docs/changes/{name}/interface.md exists, the plan has to follow its addresses and names exactly. You can't change the application.
 
 Write the plan to /out/plan.md, and nothing else. It has a title and then between three and eight tasks, in the order they should be done. Each task is one tick box line, followed by indented lines of detail:
 

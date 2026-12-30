@@ -57,14 +57,15 @@ public class Sandbox(string image, string work)
     }
 
     /// <summary>Starts the application in the sandbox and makes it available on a local port, through a socket file.</summary>
-    public async Task<RunningApp> StartAppAsync(string log)
+    public async Task<RunningApp> StartAppAsync(string modelFolder, string log)
     {
         var folder = Directory.CreateTempSubdirectory("larkfield-app-").FullName;
         var name = "larkfield-" + Guid.NewGuid().ToString("n")[..12];
         // Built in a copy, so nothing is left behind in the working folder
-        var command = "cp -r /work /tmp/app && cd /tmp/app && exec dotnet run --project src/Larkfield.Web --no-launch-profile --urls http://unix:/run/app/app.sock";
-        var args = Arguments(image, name, work, true, [(folder, "/run/app", true)], ["sh", "-c", command]);
-        args.InsertRange(1, ["-e", "ASPNETCORE_ENVIRONMENT=Development"]);
+        // The application's model is whatever the checks provide. If they provide nothing, it's unavailable
+        var command = "socat TCP-LISTEN:8080,fork,reuseaddr,bind=127.0.0.1 UNIX-CONNECT:/run/model/model.sock & cp -r /work /tmp/app && cd /tmp/app && exec dotnet run --project src/Larkfield.Web --no-launch-profile --urls http://unix:/run/app/app.sock";
+        var args = Arguments(image, name, work, true, [(folder, "/run/app", true), (modelFolder, "/run/model", true)], ["sh", "-c", command]);
+        args.InsertRange(1, ["-e", "ASPNETCORE_ENVIRONMENT=Development", "-e", "Assistant__Endpoint=http://127.0.0.1:8080/v1", "-e", "Assistant__Model=checks"]);
         var running = Shell.RunAsync("podman", args, limit: TimeSpan.FromMinutes(20), log: log);
         var app = new RunningApp(name, folder, running);
         for (var i = 0; i < 240 && !running.IsCompleted; i++)
@@ -75,6 +76,12 @@ public class Sandbox(string image, string work)
         await app.DisposeAsync();
         throw new InvalidOperationException($"The application didn't start. See {log}");
     }
+}
+
+public sealed class TemporaryFolder(string prefix) : IDisposable
+{
+    public string Path { get; } = Directory.CreateTempSubdirectory(prefix).FullName;
+    public void Dispose() => Directory.Delete(Path, true);
 }
 
 public sealed class RunningApp : IAsyncDisposable

@@ -27,6 +27,10 @@ dotnet run --project factory -- status damaged-stock                 # time, tok
 - The acceptance checks are in a separate repository. When one fails, the builder is told the behaviour that was wrong and isn't shown the check.
 - The report lists existing tests that were changed, because a builder can pass a test by weakening it.
 
+## Names the checks rely on
+
+If the checks need fixed addresses or field names, put them in `docs/changes/<name>/interface.md` before the plan is drafted. The builder gets it with every task, and approving the plan approves it too. The checks can stand in for the AI model by listening on the socket in `MODEL_SOCKET`. If they don't, the application runs without one.
+
 ## Settings
 
 | Variable | Default |

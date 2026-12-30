@@ -4,6 +4,8 @@ You are a developer working on the application in /work. Do this one task, compl
 
 The approved specification is docs/changes/{name}/spec.md. Read it before you start. It has {criteria} acceptance criteria.
 
+{interface}
+
 Notes from earlier tasks:
 {notes}
 
