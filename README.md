@@ -1,8 +1,14 @@
 # Larkfield Home
 
+> [!NOTE]
+> This branch adds the damaged stock change, built in a single session with a coding agent. It passed all 17 acceptance checks. The software factory's attempt at the same change is on the `damaged-stock-factory` branch, and the reports for both are on `factory`.
+
 The example platform for the "Tools for the AI Age" series on [notes.lennoxfamily.net](https://notes.lennoxfamily.net). Larkfield Home is an invented company that sells household goods from warehouses in Glasgow and Leeds. All of the people, orders and suppliers are made up.
 
 It answers one question: which orders are at risk of missing their delivery date this week, why, and what can we do about it?
+
+> [!WARNING]
+> This is a demo to run on your own computer. Anybody can sign in as anybody, without a password, so don't put it on the internet.
 
 ## What it does
 
@@ -11,7 +17,6 @@ It answers one question: which orders are at risk of missing their delivery date
 - Sends the approved transfer to the warehouse as a stock check, through an outbox.
 - Records what the warehouse counted.
 - Lets warehouse staff photograph damaged stock and submit a quality incident, with a description drafted from the photographs. Managers see how many are open, and close them.
-
 - Answers questions through an assistant, which can look things up and prepare a transfer request for the user to confirm.
 
 ## Run it
@@ -54,3 +59,7 @@ The same model drafts the description of damaged stock, so it needs to be one th
 - Damaged stock still counts as stock. Reporting it doesn't change the free figures or the orders at risk.
 - Drafting descriptions hasn't been tested with a real model. Photographs are sent at full size, so a service might refuse large ones.
 - The assistant's conversations are kept in memory. Policy search matches words, and one document contains a planted instruction for testing.
+
+## Licence
+
+[MIT](LICENSE). It's here to show how the example works, and isn't maintained as a product.
