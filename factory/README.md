@@ -13,6 +13,7 @@ dotnet run --project factory -- approve damaged-stock plan
 dotnet run --project factory -- build damaged-stock                  # one commit for each task that passes
 dotnet run --project factory -- verify damaged-stock ../LarkfieldChecks/damaged-stock
 dotnet run --project factory -- repair damaged-stock                 # if a check failed, then verify again
+dotnet run --project factory -- repair damaged-stock "What I saw" # the same, with a note from you, which is recorded as an intervention
 dotnet run --project factory -- accept damaged-stock                 # brings the branch into this repository, unmerged
 dotnet run --project factory -- status damaged-stock                 # time, tokens and cost of every step
 ```

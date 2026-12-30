@@ -26,10 +26,10 @@ try
         case ["plan", var name]: await PlanAsync(Change.Open(root, name)); break;
         case ["build", var name]: return await BuildAsync(Change.Open(root, name)) ? 0 : 1;
         case ["verify", var name, var checks]: return await VerifyAsync(Change.Open(root, name), Path.GetFullPath(checks)) ? 0 : 1;
-        case ["repair", var name]: return await RepairAsync(Change.Open(root, name)) ? 0 : 1;
+        case ["repair", var name, ..]: return await RepairAsync(Change.Open(root, name), string.Join(' ', args.Skip(2))) ? 0 : 1;
         case ["accept", var name]: await AcceptAsync(Change.Open(root, name)); break;
         case ["status", var name]: Status(Change.Open(root, name)); break;
-        default: Console.WriteLine("Commands: spec <name> <request.md> | revise <name> | approve <name> spec|plan [who] | plan <name> | build <name> | verify <name> <checks project> | repair <name> | accept <name> | status <name>"); return 2;
+        default: Console.WriteLine("Commands: spec <name> <request.md> | revise <name> | approve <name> spec|plan [who] | plan <name> | build <name> | verify <name> <checks project> | repair <name> [note] | accept <name> | status <name>"); return 2;
     }
     return 0;
 }
@@ -116,12 +116,18 @@ async Task<bool> BuildAsync(Change change)
     return true;
 }
 
-async Task<bool> RepairAsync(Change change)
+async Task<bool> RepairAsync(Change change, string note)
 {
     change.RequireApproval("spec");
     if (change.State.LastCheck is not { Passed: false } check) throw new FactoryException("There's no failed verification to repair.");
     // The builder is told what behaviour was wrong. It isn't shown the checks
     var text = "Correct these faults, found by using the finished application:\n" + string.Join('\n', check.FailedBehaviour.Select(b => "- " + b));
+    // A person's help is recorded, so that it can be counted
+    if (note.Trim().Length > 0)
+    {
+        text += "\n\nA person tried the application and adds:\n" + note.Trim();
+        change.Record("intervention", note.Trim(), true);
+    }
     return await DoTaskAsync(change, "Correct faults found in verification", text, () => { });
 }
 
