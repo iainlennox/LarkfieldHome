@@ -44,6 +44,18 @@ dotnet run --project tests/Larkfield.Evals -- 5
 
 The results and full transcripts are saved in `eval-results`.
 
+## Other branches
+
+The series also describes a small software factory, and one change that was built twice: letting warehouse staff report damaged stock with photographs.
+
+| Branch | What's on it |
+|---|---|
+| [`factory`](https://github.com/iainlennox/LarkfieldHome/tree/factory) | The software factory, and the check reports for both builds |
+| [`damaged-stock-single-session`](https://github.com/iainlennox/LarkfieldHome/tree/damaged-stock-single-session) | The change built in one session with a coding agent. It passed all 17 acceptance checks |
+| [`damaged-stock-factory`](https://github.com/iainlennox/LarkfieldHome/tree/damaged-stock-factory) | The same change built by the factory. **It doesn't work**, and is kept as a record |
+
+The acceptance checks are in a separate repository, [LarkfieldChecks](https://github.com/iainlennox/LarkfieldChecks), so that an agent building a change can't read them.
+
 ## Known limits
 
 - The risk calculation ignores picking and transit time.
