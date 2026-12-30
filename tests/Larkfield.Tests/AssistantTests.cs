@@ -33,6 +33,7 @@ public class ScriptedModel(params object[] replies) : IChatClient
     public void Dispose() { }
 }
 
+[Collection("Photos")]   // its applications clear the shared photos folder at start, like every other TestApp
 public class AssistantTests
 {
     static readonly object Lamps = new { itemNo = "LAMP", from = "Leeds", to = "Glasgow", quantity = 20 };

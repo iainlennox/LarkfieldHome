@@ -116,7 +116,7 @@ public class TasksController(TransferService transfers, OpsDb db) : Controller
 }
 
 [Authorize(Roles = Roles.Warehouse)]   // planners and managers are sent to /denied by the cookie's AccessDeniedPath
-public class DamageController(QualityIncidentService incidents, OpsDb db) : Controller
+public class DamageController(QualityIncidentService incidents, OpsDb db, PhotoStore photos, PendingPhotoStore pendingStore, PhotoUploadService uploads) : Controller
 {
     private string? Warehouse => User.FindFirst("warehouse")?.Value;
 
@@ -128,42 +128,56 @@ public class DamageController(QualityIncidentService incidents, OpsDb db) : Cont
         return View(new DamageForm(draft?.ItemNo ?? "", draft?.Quantity ?? 1, draft?.Reason ?? "", draft?.Description ?? "", draft?.Photos ?? []));
     }
 
-    /// <summary>"Upload photographs": saves whatever has been typed plus the new files. Removing drops the chosen photograph.</summary>
+    /// <summary>"Upload photographs": saves whatever has been typed plus the new files. Removing drops the chosen photograph and deletes its file.</summary>
     [HttpPost("/damage/upload")]
-    public IActionResult Upload(string itemNo, int quantity, string reason, string description, List<IFormFile>? photos, int removeIndex = -1)
+    public async Task<IActionResult> Upload(string itemNo, int quantity, string reason, string description, List<IFormFile>? photos)
     {
         var user = User.Identity!.Name!;
-        var draft = incidents.DraftFor(user) ?? new DamageDraft(itemNo, quantity, reason, description, []);
-        var kept = new List<string>(draft.Photos);
-        if (removeIndex >= 0 && removeIndex < kept.Count) kept.RemoveAt(removeIndex);   // nothing is removed from disk in this demo build
-        foreach (var photo in (photos ?? []).Where(p => p.Length > 0))
-            kept.Add($"/damage/photos/{Guid.NewGuid():N}{System.IO.Path.GetExtension(photo.FileName).ToLowerInvariant()}");
+        if (Request.Form.TryGetValue("removeIndex", out var removed) && int.TryParse(removed, out var index))
+            incidents.RemovePendingPhoto(user, index);   // "Remove" beside a photograph deletes its file from disk
 
-        incidents.SaveDraft(user, new DamageDraft(itemNo, quantity, reason, description, kept));
-        return Redirect("/damage");
+        // Validate every incoming file first — type by magic bytes, size, then the count against what is already attached.
+        // A refusal stores nothing at all: no partial upload ever reaches the disk.
+        var problem = await PhotoUploadService.ValidateAsync(photos, incidents.PendingPhotosFor(user).Count);
+        IReadOnlyList<string> pendingPhotos = incidents.PendingPhotosFor(user);
+        if (problem is null && (photos?.Any(f => f.Length > 0) ?? false))
+        {
+            var addresses = await uploads.SaveAllAsync(photos);   // all-or-nothing: everything passed validation before this
+            pendingPhotos = incidents.AttachPending(user, addresses);
+        }
+
+        // Uploading keeps whatever has been typed: with files or not, the draft is refreshed. Removing first, then saving, preserves both.
+        incidents.SaveDraft(user, new DamageDraft(itemNo, quantity, reason, description.Trim(), [.. pendingPhotos]));
+
+        return problem is null ? Redirect("/damage") : await Redisplay(new DamageForm(itemNo, quantity, reason, description.Trim(), [.. pendingPhotos]), problem);
     }
 
     [HttpPost("/damage/submit")]
-    public async Task<IActionResult> Submit(string itemNo, int quantity, string reason, string description)
+    public async Task<IActionResult> Submit(string itemNo, string? quantity, string reason, string description)
     {
         var user = User.Identity!.Name!;
-        // Photographs were attached by the upload button and live with the draft in the store; submit only approves them.
-        var saved = incidents.DraftFor(user);
-        var problem = ModelState.IsValid && !string.IsNullOrWhiteSpace(description) && (saved?.Photos.Count ?? 0) > 0
-            ? await incidents.FileAsync(itemNo, Warehouse!, quantity, reason, description.Trim(), saved.Photos, user)
-            : "Attach a photograph and describe the damage before submitting.";
-        if (problem is not null) return await Redisplay(new DamageForm(itemNo, quantity, reason, description, saved?.Photos ?? []), problem);
+        // The photographs were attached by the upload button and live as real files until submit only approves them.
+        var pendingPhotos = incidents.PendingPhotosFor(user);
+        var valid = int.TryParse(quantity, out var qty) && qty >= 1 && !string.IsNullOrWhiteSpace(description);
+        var problem = valid
+            ? await incidents.FileAsync(itemNo, Warehouse!, qty, reason, description.Trim(), pendingPhotos, user)
+            : "Fill in every box, using a whole number for the quantity.";
+        if (problem is not null) return await Redisplay(new DamageForm(itemNo, int.TryParse(quantity, out var n) ? n : 0, reason, description, [.. pendingPhotos]), problem);
 
+        var incident = db.Incidents.Single(i => i.ReportedBy == user && i.Warehouse == Warehouse && i.Status == IncidentStatus.Open && i.ItemNo == itemNo);
         incidents.DiscardDraft(user);
+        pendingStore.Discard(user);   // the files now belong to the incident; they are kept on disk
         TempData["Message"] = "Incident filed.";
-        var incident = await db.Incidents.OrderByDescending(i => i.ReportedAt).FirstAsync();
         return Redirect($"/incidents/{incident.Id}");
     }
 
     [HttpPost("/damage/discard")]
     public IActionResult Discard()
     {
-        incidents.DiscardDraft(User.Identity!.Name!);
+        var user = User.Identity!.Name!;
+        foreach (var path in incidents.PendingPhotosFor(user)) photos.Delete(path);   // discarding deletes its photographs
+        pendingStore.Discard(user);
+        incidents.DiscardDraft(user);
         return Redirect("/damage");
     }
 
@@ -179,7 +193,7 @@ public class DamageController(QualityIncidentService incidents, OpsDb db) : Cont
 public record DamageForm(string ItemNo, int Quantity, string Reason, string Description, List<string> Photos);
 
 [Authorize]   // every signed-in role; warehouse staff are limited to their own warehouse below
-public class IncidentsController(QualityIncidentService incidents, OpsDb db) : Controller
+public class IncidentsController(QualityIncidentService incidents, OpsDb db, PhotoStore photos) : Controller
 {
     private string? Warehouse => User.FindFirst("warehouse")?.Value;
     private bool IsWarehouseRole => User.IsInRole(Roles.Warehouse);
@@ -202,6 +216,34 @@ public class IncidentsController(QualityIncidentService incidents, OpsDb db) : C
         if (IsWarehouseRole && incident.Warehouse != Warehouse) return Forbid();
         return View("Detail", incident);
     }
+
+    /// <summary>Photographs are served only through here. The viewer must be able to see this incident — their own warehouse for
+    /// warehouse staff; managers and planners both — or own the unfinished draft it belongs to. Anyone else is refused
+    /// outright with 403 or 404, never bounced to another page.</summary>
+    [HttpGet("/photos/{name}")]
+    public async Task<IActionResult> Serve(string name)
+    {
+        var address = $"/photos/{name}";
+        foreach (var incident in await db.Incidents.AsNoTracking().ToListAsync())
+            if (incidents.PhotoPaths(incident.Id).Contains(address))
+                return incidents.CanViewPhotos(incident, Warehouse, IsWarehouseRole)
+                    ? PhysicalFileOrNotFound(name) : StatusCode(StatusCodes.Status403Forbidden);   // another warehouse's photograph
+
+        // Nobody's filed it yet: it may still belong to the signed-in worker's own unfinished report. An anonymous visitor never gets past here.
+        if (!User.Identity!.IsAuthenticated) return StatusCode(StatusCodes.Status403Forbidden);
+        var user = User.Identity.Name!;
+        if (!IsWarehouseRole || incidents.DraftFor(user)?.Photos.Contains(address) != true) return NotFound();
+        return PhysicalFileOrNotFound(name);
+
+        IActionResult PhysicalFileOrNotFound(string photoName) =>
+            photos.FullPath(address) is { } path ? PhysicalFile(path, ContentTypeFor(path)) : NotFound();
+    }
+
+    private static string ContentTypeFor(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        _ => "image/jpeg"
+    };
 
     [HttpPost("/incidents/{id:guid}/close")]
     public async Task<IActionResult> Close(Guid id)

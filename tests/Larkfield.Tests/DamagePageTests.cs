@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Larkfield.Tests;
 
+[Collection("Photos")]   // photographs are real files in a shared folder wiped at each start: one class at a time
 public class DamagePageTests : IDisposable
 {
     readonly TestApp app = new();

@@ -25,10 +25,17 @@ public sealed class TestApp : WebApplicationFactory<Program>
     public FixedClock Clock { get; } = new();
     public IChatClient? Model { get; init; }
 
+    /// <summary>The application directory used by every instance: the web project itself, so photographs are written where
+    /// Program writes them and tests can confirm they sit outside wwwroot.</summary>
+    public static readonly string ContentRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../src/Larkfield.Web"));
+    /// <summary>This instance's photos folder inside it: outside wwwroot, under a photos folder in the application directory.</summary>
+    public string PhotosFolder => Path.Combine(ContentRoot, "Photos");
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("Database", Path.Combine(folder, "test.db"));
+        builder.UseContentRoot(ContentRoot);
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
@@ -54,11 +61,17 @@ public sealed class TestApp : WebApplicationFactory<Program>
         return client;
     }
 
+    private static Dictionary<string, string> Tokenised(string token, Dictionary<string, string> fields)
+        => new(fields) { ["__RequestVerificationToken"] = token };
+
+    /// <summary>The antiforgery token the given page's own form carries. Each token works once per session, so requests sharing a
+    /// session cookie must not be in flight at the same time.</summary>
+    private static string TokenOf(HttpClient client, string html) => Regex.Match(html, "__RequestVerificationToken\"[^>]*value=\"([^\"]+)").Groups[1].Value;
+
     public static async Task<HttpResponseMessage> Post(HttpClient client, string page, string url, Dictionary<string, string> form)
     {
         var html = await client.GetStringAsync(page);
-        form["__RequestVerificationToken"] = Regex.Match(html, "__RequestVerificationToken\"[^>]*value=\"([^\"]+)").Groups[1].Value;
-        return await client.PostAsync(url, new FormUrlEncodedContent(form));
+        return await client.PostAsync(url, new FormUrlEncodedContent(Tokenised(TokenOf(client, html), form)));
     }
 
     /// <summary>Posts a multipart form (as the damage page does with its file input), carrying the antiforgery token.</summary>
@@ -66,8 +79,8 @@ public sealed class TestApp : WebApplicationFactory<Program>
         Dictionary<string, string> fields, List<(string Name, string FileName, byte[] Content)>? files = null, int removeIndex = -1)
     {
         var html = await client.GetStringAsync(page);
-        using var content = new MultipartFormDataContent();
-        content.Add(new StringContent(Regex.Match(html, "__RequestVerificationToken\"[^>]*value=\"([^\"]+)").Groups[1].Value), "__RequestVerificationToken");
+        var content = new MultipartFormDataContent();
+        content.Add(new StringContent(TokenOf(client, html)), "__RequestVerificationToken");
         foreach (var field in fields) content.Add(new StringContent(field.Value), field.Key);
         if (removeIndex >= 0) content.Add(new StringContent(removeIndex.ToString()), "removeIndex");
         foreach (var file in files ?? [])
@@ -78,6 +91,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);
-        if (disposing && Directory.Exists(folder)) { Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools(); Directory.Delete(folder, true); }
+        if (disposing && Directory.Exists(folder)) Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
+        if (Directory.Exists(folder)) Directory.Delete(folder, true);   // the shared content root stays; Program clears the photos with the database
     }
 }

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Larkfield.Tests;
 
+[Collection("Photos")]
 public class QualityIncidentServiceTests : IDisposable
 {
     readonly TestApp app = new();

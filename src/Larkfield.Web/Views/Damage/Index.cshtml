@@ -1,7 +1,7 @@
 @model DamageForm
 @{ ViewData["Title"] = "Damaged stock"; }
 <h1>Damaged stock</h1>
-<p class="notice">Don't include people in a photograph.</p>
+<p class="notice" id="photo-warning"><b>Before you upload:</b> don't include people in a photograph.</p>
 @foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p class="notice problem" role="alert">@e.ErrorMessage</p> }
 
 @if (Model.Photos.Count > 0)

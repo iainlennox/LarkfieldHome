@@ -22,6 +22,9 @@ builder.Services.AddScoped<TransferService>();
 builder.Services.AddScoped<QualityIncidentService>();
 builder.Services.AddSingleton<DamageDraftStore>();
 builder.Services.AddSingleton<FiledPhotos>();
+builder.Services.AddSingleton(sp => new PhotoStore(sp.GetRequiredService<IWebHostEnvironment>()));   // photographs live outside the web root, under a photos folder in the application directory
+builder.Services.AddSingleton<PendingPhotoStore>();   // uploads waiting to be filed: real files on disk until submit
+builder.Services.AddSingleton<PhotoUploadService>();
 builder.Services.AddScoped<StockCheckHandler>();
 builder.Services.AddScoped<IMessageSender, LocalMessageSender>();
 builder.Services.AddAssistant(builder.Configuration);
@@ -41,6 +44,11 @@ using (var scope = app.Services.CreateScope())
     await db.Database.MigrateAsync();
     await SeedData.AddAsync(db);
 }
+// Photographs are deleted with the database each start, so no stray images accumulate (Q2)
+var photoStore = app.Services.GetRequiredService<PhotoStore>();
+photoStore.EnsureFolder();
+photoStore.Clear();
+app.Services.GetRequiredService<FiledPhotos>().Clear();   // and nothing remembers incidents that no longer exist
 
 app.UseStaticFiles();
 app.UseAuthentication();
