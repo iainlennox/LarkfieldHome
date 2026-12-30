@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.RegularExpressions;
 using Larkfield.Web.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -14,6 +15,20 @@ public class DamagePageTests : IDisposable
 
     static Dictionary<string, string> Typed(string description = "The shade was cracked when it fell off the shelf.") =>
         new() { ["itemNo"] = "LAMP", ["quantity"] = "3", ["reason"] = "Dropped in transit", ["description"] = description };
+
+    [Fact]
+    public async Task The_upload_form_is_multipart_so_a_browser_actually_sends_the_photographs()
+    {
+        var leeds = await app.SignedInAs("leeds");
+        var page = await leeds.GetStringAsync("/damage");
+
+        // A form with a file input posts nothing unless its enctype is multipart/form-data:
+        // without it a browser drops every chosen photograph before sending. Requests made directly
+        // to /damage/upload never showed this, so the page itself is what's checked here.
+        var uploadForm = Regex.Match(page, "<form[^>]*action=\"/damage\"[^>]*>").Value;
+        Assert.Contains("enctype=\"multipart/form-data\"", uploadForm);
+        Assert.Contains("<input name=\"photos\" type=\"file\"", page);
+    }
 
     [Fact]
     public async Task An_unfinished_report_survives_leaving_the_page()

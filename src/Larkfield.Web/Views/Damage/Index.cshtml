@@ -20,7 +20,8 @@
     }
 }
 
-<form method="post" action="/damage" asp-antiforgery="true" class="stack">
+@* A file input needs enctype="multipart/form-data": without it a browser drops every chosen photograph and the upload arrives empty. *@
+<form method="post" action="/damage" enctype="multipart/form-data" asp-antiforgery="true" class="stack">
     <label>Item
         <select name="itemNo">
             @foreach (var i in (List<Item>)ViewBag.Items) { <option value="@i.ItemNo" selected="@(i.ItemNo == Model.ItemNo)">@i.Name (@i.ItemNo)</option> }
