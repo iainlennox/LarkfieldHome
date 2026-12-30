@@ -4,13 +4,15 @@ The example platform for the "Tools for the AI Age" series on [notes.lennoxfamil
 
 It answers one question: which orders are at risk of missing their delivery date this week, why, and what can we do about it?
 
+> [!WARNING]
+> This is a demo to run on your own computer. Anybody can sign in as anybody, without a password, so don't put it on the internet.
+
 ## What it does
 
 - Lists the orders at risk for each warehouse, with the shortage, the reason and what could be moved from the other warehouse.
 - Lets a planner request a stock transfer, and a manager approve or reject it.
 - Sends the approved transfer to the warehouse as a stock check, through an outbox.
 - Records what the warehouse counted.
-
 - Answers questions through an assistant, which can look things up and prepare a transfer request for the user to confirm.
 
 ## Run it
@@ -49,3 +51,7 @@ The results and full transcripts are saved in `eval-results`.
 - Messages are handled inside the application. A deployed version would send them to Azure Service Bus.
 - "Refresh stock" updates the time on the figures. There is no real warehouse system to read.
 - The assistant's conversations are kept in memory. Policy search matches words, and one document contains a planted instruction for testing.
+
+## Licence
+
+[MIT](LICENSE). It's here to show how the example works, and isn't maintained as a product.
