@@ -1,5 +1,8 @@
 # Larkfield Home
 
+> [!CAUTION]
+> **This branch doesn't work, and is kept as a record.** It's the damaged stock change as built by the small software factory. All of its unit tests pass, but it passed only 6 of 17 acceptance checks and a damage report can't be submitted. The version that works is on the `damaged-stock-single-session` branch.
+
 The example platform for the "Tools for the AI Age" series on [notes.lennoxfamily.net](https://notes.lennoxfamily.net). Larkfield Home is an invented company that sells household goods from warehouses in Glasgow and Leeds. All of the people, orders and suppliers are made up.
 
 It answers one question: which orders are at risk of missing their delivery date this week, why, and what can we do about it?
