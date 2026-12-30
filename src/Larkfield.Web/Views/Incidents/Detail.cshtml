@@ -1,0 +1,19 @@
+@model QualityIncident
+@{ ViewData["Title"] = "Incident " + Model.ItemNo; }
+<h1>@Model.ItemNo — @Model.Warehouse</h1>
+<section class="card">
+    <p><b>Status:</b> @Model.Status</p>
+    <p><b>Quantity damaged:</b> @Model.Quantity</p>
+    <p><b>Reason:</b> @Model.Reason</p>
+    <p><b>Reported by:</b> @Model.ReportedBy on @Model.ReportedAt.ToString("d MMM yyyy HH:mm")</p>
+    <p><b>Description:</b> @Model.Description</p>
+    @if (Model.Status == IncidentStatus.Closed)
+    {
+        <p>Closed by @Model.ReviewedBy on @Model.ReviewedAt!.Value.ToString("d MMM yyyy HH:mm").</p>
+    }
+    else if (User.IsInRole(Roles.Manager))
+    {
+        <form method="post" action="/incidents/@Model.Id/close" asp-antiforgery="true"><button>Close incident</button></form>
+    }
+</section>
+<p><a href="/incidents">Back to all incidents</a></p>

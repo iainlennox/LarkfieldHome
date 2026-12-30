@@ -30,10 +30,14 @@ public class AccountController : Controller
 }
 
 [Authorize(Roles = Roles.Planner + "," + Roles.Manager)]
-public class RiskController(RiskReportService reports, OpsDb db, TimeProvider clock) : Controller
+public class RiskController(RiskReportService reports, OpsDb db, TimeProvider clock, QualityIncidentService incidents) : Controller
 {
     [HttpGet("/")]
-    public async Task<IActionResult> Index() => View(await reports.ThisWeekAsync());
+    public async Task<IActionResult> Index()
+    {
+        ViewBag.OpenIncidents = await incidents.OpenCountAsync();   // only shown to managers, on the page
+        return View(await reports.ThisWeekAsync());
+    }
 
     /// <summary>Stands in for reading the warehouse system again: the quantities stay the same and the time is updated.</summary>
     [HttpPost("/stock/refresh")]
@@ -108,5 +112,39 @@ public class TasksController(TransferService transfers, OpsDb db) : Controller
         var problem = counted is null ? "Enter the number you counted." : await transfers.CompleteCheckAsync(id, counted.Value, User.Identity!.Name!, Warehouse);
         TempData[problem is null ? "Message" : "Problem"] = problem ?? "Count recorded.";
         return Redirect("/tasks");
+    }
+}
+
+[Authorize]   // every signed-in role; warehouse staff are limited to their own warehouse below
+public class IncidentsController(QualityIncidentService incidents, OpsDb db) : Controller
+{
+    private string? Warehouse => User.FindFirst("warehouse")?.Value;
+    private bool IsWarehouseRole => User.IsInRole(Roles.Warehouse);
+
+    [HttpGet("/incidents")]
+    public async Task<IActionResult> Index()
+    {
+        var query = db.Incidents.AsNoTracking().OrderByDescending(i => i.ReportedAt).AsQueryable();
+        if (IsWarehouseRole) query = query.Where(i => i.Warehouse == Warehouse);
+        var visible = await query.ToListAsync();
+        ViewBag.OpenCount = await incidents.OpenCountAsync();
+        return View(visible);
+    }
+
+    [HttpGet("/incidents/{id:guid}")]
+    public async Task<IActionResult> Detail(Guid id)
+    {
+        var incident = await db.Incidents.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id);
+        if (incident is null) return NotFound();
+        if (IsWarehouseRole && incident.Warehouse != Warehouse) return Forbid();
+        return View("Detail", incident);
+    }
+
+    [HttpPost("/incidents/{id:guid}/close")]
+    public async Task<IActionResult> Close(Guid id)
+    {
+        var problem = await incidents.CloseAsync(id, User.Identity!.Name!, User.IsInRole(Roles.Manager));
+        TempData[problem is null ? "Message" : "Problem"] = problem ?? "Incident closed.";
+        return Redirect($"/incidents/{id}");
     }
 }
