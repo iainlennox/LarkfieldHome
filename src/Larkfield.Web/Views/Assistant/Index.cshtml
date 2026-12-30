@@ -1,0 +1,29 @@
+@using Larkfield.Web.Assistant
+@using Microsoft.Extensions.AI
+@model Conversation
+@{ ViewData["Title"] = "Assistant"; }
+<h1>Assistant</h1>
+@if (!ViewBag.Available) { <p class="notice problem">The assistant isn't set up. Everything else still works. See the README.</p> }
+@foreach (var message in Model.Messages)
+{
+    foreach (var content in message.Contents)
+    {
+        if (content is TextContent { Text.Length: > 0 } text) { <div class="said @(message.Role == ChatRole.User ? "user" : "")"><b>@(message.Role == ChatRole.User ? "You" : "Assistant")</b><p>@text.Text</p></div> }
+        else if (content is FunctionResultContent result)
+        {
+            var call = Model.Calls.LastOrDefault(c => c.CallId == result.CallId);
+            <details class="source"><summary>Looked up: @(call?.Name ?? "a tool")</summary><pre>@AssistantService.Json(call?.Arguments)
+@AssistantService.Json(result.Result)</pre></details>
+        }
+    }
+}
+<div id="latest"></div>
+@if (Model.Problem is { } problem) { <p class="notice problem" role="alert">@problem</p> }
+@if (Model.Waiting is { } waiting)
+{
+    <form method="post" action="/assistant/decide" asp-antiforgery="true" class="card"><h2>@AssistantService.Describe(waiting)?</h2>
+        <p>Nothing has been requested yet. If you confirm, a manager still has to approve it.</p><input type="hidden" name="requestId" value="@waiting.RequestId">
+        <button name="approved" value="true">Confirm request</button> <button class="quiet" name="approved" value="false">Don't request it</button></form>
+}
+<form method="post" action="/assistant/ask" asp-antiforgery="true" class="stack wide"><label>Ask about orders, stock or policies <input name="question" maxlength="1000" required autocomplete="off"></label><button>Ask</button></form>
+@if (Model.Messages.Count > 0) { <form method="post" action="/assistant/clear" asp-antiforgery="true"><button class="quiet">Start again</button></form> }

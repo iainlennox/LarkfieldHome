@@ -3,6 +3,7 @@
     <Project Path="src/Larkfield.Web/Larkfield.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Larkfield.Evals/Larkfield.Evals.csproj" />
     <Project Path="tests/Larkfield.Tests/Larkfield.Tests.csproj" />
   </Folder>
 </Solution>

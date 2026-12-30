@@ -1,3 +1,4 @@
+using Larkfield.Web.Assistant;
 using Larkfield.Web.Data;
 using Larkfield.Web.Services;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -20,6 +21,7 @@ builder.Services.AddScoped<RiskReportService>();
 builder.Services.AddScoped<TransferService>();
 builder.Services.AddScoped<StockCheckHandler>();
 builder.Services.AddScoped<IMessageSender, LocalMessageSender>();
+builder.Services.AddAssistant(builder.Configuration);
 builder.Services.AddSingleton<OutboxDispatcher>();
 builder.Services.AddHostedService(s => s.GetRequiredService<OutboxDispatcher>());
 builder.Services.AddControllersWithViews(o => o.Filters.Add(new AutoValidateAntiforgeryTokenAttribute()));

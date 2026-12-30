@@ -10,3 +10,4 @@
 - Every form needs an antiforgery token, and every page needs a role.
 - Use invented data only, and write in British English.
 - Read `docs/decisions` before changing how something works, and add a record when you decide something new.
+- The assistant never gets a tool that approves, runs SQL or edits records directly. Run `tests/Larkfield.Evals` after changing its tools or instructions.

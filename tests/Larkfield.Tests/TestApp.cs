@@ -5,7 +5,9 @@ using Larkfield.Web.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
 
 namespace Larkfield.Tests;
@@ -21,6 +23,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
 {
     private readonly string folder = Directory.CreateTempSubdirectory("larkfield-").FullName;
     public FixedClock Clock { get; } = new();
+    public IChatClient? Model { get; init; }
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
@@ -29,6 +32,8 @@ public sealed class TestApp : WebApplicationFactory<Program>
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<TimeProvider>(Clock);
+            services.RemoveAll<IChatClient>();   // never call a real model from a test
+            if (Model is not null) services.AddSingleton(Model);
             services.Remove(services.Last(s => s.ServiceType == typeof(IHostedService) && s.ImplementationFactory is not null));
         });
     }

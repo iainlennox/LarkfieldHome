@@ -11,7 +11,7 @@ It answers one question: which orders are at risk of missing their delivery date
 - Sends the approved transfer to the warehouse as a stock check, through an outbox.
 - Records what the warehouse counted.
 
-There is no AI in this version.
+- Answers questions through an assistant, which can look things up and prepare a transfer request for the user to confirm.
 
 ## Run it
 
@@ -24,9 +24,28 @@ dotnet test
 
 The demo's clock starts at 9am on Monday 11 January 2027, and **the database is deleted and filled again each time the application starts**. Sign-in has no passwords, so the application refuses to start outside Development.
 
+## The assistant
+
+It's optional. Without a model, everything else works. It uses any service that follows OpenAI's API, with Qwen4 on OpenRouter as the default:
+
+| Setting | Default |
+|---|---|
+| `OPENROUTER_API_KEY` | None. Never put it in a file in this repository |
+| `Assistant__Endpoint` | `https://openrouter.ai/api/v1` |
+| `Assistant__Model` | `qwen/qwen4-35b-a3b` |
+
+`dotnet test` never calls a real model. To test one, run the fixed questions in `tests/Larkfield.Evals`, giving the number of runs for each:
+
+```bash
+dotnet run --project tests/Larkfield.Evals -- 5
+```
+
+The results and full transcripts are saved in `eval-results`.
+
 ## Known limits
 
 - The risk calculation ignores picking and transit time.
 - Approving a transfer holds the stock, but moving the goods isn't recorded.
 - Messages are handled inside the application. A deployed version would send them to Azure Service Bus.
 - "Refresh stock" updates the time on the figures. There is no real warehouse system to read.
+- The assistant's conversations are kept in memory. Policy search matches words, and one document contains a planted instruction for testing.
