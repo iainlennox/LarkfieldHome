@@ -120,15 +120,19 @@ public class DamageController(QualityIncidentService incidents, OpsDb db, PhotoS
 {
     private string? Warehouse => User.FindFirst("warehouse")?.Value;
 
+    /// <summary>The report page. The "no-draft" note tells the worker that no description could be drafted from the photographs and they must write it themselves.</summary>
     [HttpGet("/damage")]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(string? note)
     {
+        if (note == "no-draft") TempData["Problem"] = QualityIncidentService.DraftingUnavailable;
         ViewBag.Items = await db.Items.AsNoTracking().OrderBy(i => i.Name).ToListAsync();
         var draft = incidents.DraftFor(User.Identity!.Name!);
         return View(new DamageForm(draft?.ItemNo ?? "", draft?.Quantity ?? 1, draft?.Reason ?? "", draft?.Description ?? "", draft?.Photos ?? []));
     }
 
-    /// <summary>"Upload photographs": saves whatever has been typed plus the new files. Removing drops the chosen photograph and deletes its file.</summary>
+    /// <summary>"Upload photographs": saves whatever has been typed plus the new files. Removing drops the chosen photograph and deletes its file.
+    /// Once photographs are attached, the configured model drafts a description of the damage into an empty textarea only — a description the worker
+    /// had already written is never touched, and if no model exists or the call fails the worker simply writes it themselves (AC4, AC5).</summary>
     [HttpPost("/damage/upload")]
     public async Task<IActionResult> Upload(string itemNo, int quantity, string reason, string description, List<IFormFile>? photos)
     {
@@ -146,10 +150,18 @@ public class DamageController(QualityIncidentService incidents, OpsDb db, PhotoS
             pendingPhotos = incidents.AttachPending(user, addresses);
         }
 
-        // Uploading keeps whatever has been typed: with files or not, the draft is refreshed. Removing first, then saving, preserves both.
-        incidents.SaveDraft(user, new DamageDraft(itemNo, quantity, reason, description.Trim(), [.. pendingPhotos]));
+        var trimmed = description ?? string.Empty;
+        // Drafting happens once photographs are attached. It fills an empty description only; the worker's own words always win.
+        var drafted = problem is null && pendingPhotos.Count > 0 && trimmed.Trim().Length == 0
+            ? await incidents.DraftDescriptionAsync(user, itemNo, quantity, reason)
+            : null;
 
-        return problem is null ? Redirect("/damage") : await Redisplay(new DamageForm(itemNo, quantity, reason, description.Trim(), [.. pendingPhotos]), problem);
+        // Uploading keeps whatever has been typed: with files or not, the draft is refreshed. Removing first, then saving, preserves both.
+        incidents.SaveDraft(user, new DamageDraft(itemNo, quantity, reason, trimmed.Trim() is { Length: > 0 } typed ? typed : drafted ?? trimmed, [.. pendingPhotos]));
+
+        // With photographs attached but nothing drafted and no description typed, the worker is told to write it themselves.
+        if (problem is null) return Redirect(drafted is null && pendingPhotos.Count > 0 && trimmed.Trim().Length == 0 ? "/damage?note=no-draft" : "/damage");
+        return await Redisplay(new DamageForm(itemNo, quantity, reason, trimmed, [.. pendingPhotos]), problem);
     }
 
     [HttpPost("/damage/submit")]

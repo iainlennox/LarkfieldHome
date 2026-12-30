@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using Larkfield.Web.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.AI;
 
 namespace Larkfield.Web.Services;
 
@@ -155,9 +156,58 @@ public class FiledPhotos
 }
 
 /// <summary>Every rule about quality incidents is here, mirroring TransferService. Methods return a problem string, or null.</summary>
-public class QualityIncidentService(OpsDb db, TimeProvider clock, DamageDraftStore drafts, FiledPhotos filed, PhotoStore photos, PendingPhotoStore pending)
+public class QualityIncidentService(OpsDb db, TimeProvider clock, DamageDraftStore drafts, FiledPhotos filed, PhotoStore photos, PendingPhotoStore pending, ILogger<QualityIncidentService> logger, IChatClient? model = null)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
+
+    /// <summary>The message the worker sees when nothing was drafted — no model configured, or the call failed (AC4). Filing goes ahead either way.</summary>
+    public const string DraftingUnavailable = "No description could be drafted from the photographs — please write it yourself.";
+
+    /// <summary>Drafts a plain-English description from the attached photographs once they have been uploaded (AC5). The draft never overwrites
+    /// one the worker had already written; if no model is configured, or the call fails, nothing is drafted and the worker writes it themselves.
+    /// Returns the drafted text exactly as the model returned it, or null when nothing was drafted. The controller still shows what the worker typed:
+    /// the draft only ever fills an empty textarea. Only the file names go to the model, never where the files are stored.</summary>
+    public async Task<string?> DraftDescriptionAsync(string user, string itemNo, int quantity, string reason)
+    {
+        if (model is null) return null;   // with OPENROUTER_API_KEY unset there is no model at all
+        try
+        {
+            var options = new ChatOptions
+            {
+                Instructions = "You are describing damaged stock for a warehouse incident record. Looking at these photographs, write a short, plain-English description of the damage. One or two sentences, nothing else."
+            };
+            var response = await model.GetResponseAsync(
+                [new ChatMessage(ChatRole.User, [
+                    .. PhotosAsData(pending.For(user), photos),
+                    new TextContent($"The item is {itemNo}, {quantity} damaged, because: {reason}.")])],
+                options);
+            var text = string.Concat(response.Messages.SelectMany(m => m.Contents).OfType<TextContent>().Select(c => c.Text)).Trim();
+            return text.Length == 0 ? null : text;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Drafting the incident description failed; the worker will write it themselves.");
+            return null;   // a failing model must never disturb the report: the worker simply writes the description themselves
+        }
+    }
+
+    /// <summary>The photographs attached to this report as image data for the model: the file name followed by the file's bytes.
+    /// Only a file name goes out, never where on disk it lives.</summary>
+    private static IEnumerable<AIContent> PhotosAsData(IEnumerable<string> addresses, PhotoStore photos)
+    {
+        foreach (var address in addresses)
+            if (photos.FullPath(address) is { } path)
+            {
+                yield return new TextContent(Path.GetFileName(address));
+                yield return new DataContent(File.ReadAllBytes(path), ContentTypeOf(path));
+            }
+    }
+
+    internal static string ContentTypeOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".png" => "image/png",
+        _ => "image/jpeg"
+    };
 
     /// <summary>The photograph rules (Q12): JPEG or PNG checked against the file's actual content, ten megabytes each, five per report.</summary>
     public static readonly long MaxPhotoBytes = PhotoUploadService.MaxPhotoBytes;
