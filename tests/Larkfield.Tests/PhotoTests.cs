@@ -31,9 +31,9 @@ public class PhotoTests
     {
         using var app = new TestApp();
         var leeds = await app.SignedInAs("leeds");
-        Assert.Equal(HttpStatusCode.Redirect, (await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(),
+        Assert.Equal(HttpStatusCode.Redirect, (await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(),
             [("photo1", "jpg", Jpeg()), ("photo2", "png", Png())])).StatusCode);
-        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage/submit", Typed());
+        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed());
         Assert.StartsWith("/incidents/", submitted.Headers.Location!.OriginalString);
 
         // The incident is Open, filed by this worker at their own warehouse.
@@ -61,7 +61,7 @@ public class PhotoTests
     {
         using var app = new TestApp();
         var leeds = await app.SignedInAs("leeds");
-        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(),
+        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(),
             [("sneaky", "jpg", System.Text.Encoding.UTF8.GetBytes("This is not an image, no matter what its name says."))]);
 
         Assert.Equal(HttpStatusCode.OK, refused.StatusCode);   // returned with a problem, not stored
@@ -75,7 +75,7 @@ public class PhotoTests
     {
         using var app = new TestApp();
         var leeds = await app.SignedInAs("leeds");
-        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(),
+        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(),
             [("huge", "jpg", Jpeg(size: (int)(QualityIncidentService.MaxPhotoBytes + 1)))]);
 
         Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
@@ -91,11 +91,11 @@ public class PhotoTests
     {
         using var app = new TestApp();
         var leeds = await app.SignedInAs("leeds");
-        await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(),
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(),
             [("a", "jpg", Jpeg()), ("b", "jpg", Jpeg()), ("c", "jpg", Jpeg()), ("d", "jpg", Jpeg()), ("e", "png", Png())]);
         Assert.Equal(5, StoredFiles(app).Count);
 
-        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("f", "jpg", Jpeg())]);
+        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("f", "jpg", Jpeg())]);
         Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
         var html = await refused.Content.ReadAsStringAsync();
         Assert.Contains("role=\"alert\"", html);
@@ -116,10 +116,10 @@ public class PhotoTests
     {
         using var app = new TestApp();
         var leeds = await app.SignedInAs("leeds");
-        await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg()), ("photo2", "png", Png())]);
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg()), ("photo2", "png", Png())]);
         Assert.Equal(2, StoredFiles(app).Count);
 
-        var removed = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), null, removeIndex: 0);
+        var removed = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), null, removeIndex: 0);
         Assert.Equal(HttpStatusCode.Redirect, removed.StatusCode);
         Assert.Single(StoredFiles(app));
         Assert.Equal(1, Count(await leeds.GetStringAsync("/damage"), "<img"));
@@ -130,11 +130,11 @@ public class PhotoTests
     {
         using var app = new TestApp();
         var leeds = await app.SignedInAs("leeds");
-        await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg())]);
-        await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), null, removeIndex: 0);
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg())]);
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), null, removeIndex: 0);
         Assert.Empty(StoredFiles(app));
 
-        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage/submit", Typed());
+        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed());
         Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
         var html = await refused.Content.ReadAsStringAsync();
         Assert.Contains("role=\"alert\"", html);
@@ -150,9 +150,9 @@ public class PhotoTests
         var glasgow = await app.SignedInAs("glasgow");
         // The upload keeps what has been typed and returns to /damage, so the photograph is attached to the draft;
         // then the explicit submit files it.
-        var uploaded = await TestApp.PostMultipart(glasgow, "/damage", "/damage/upload", glasgowForm, [("secret", "jpg", Jpeg())]);
+        var uploaded = await TestApp.PostMultipart(glasgow, "/damage", "/damage", glasgowForm, [("secret", "jpg", Jpeg())]);
         Assert.Equal(HttpStatusCode.Redirect, uploaded.StatusCode);
-        var submitted = await TestApp.PostMultipart(glasgow, "/damage", "/damage/submit", glasgowForm);
+        var submitted = await TestApp.PostMultipart(glasgow, "/damage", "/damage", glasgowForm);
         var address = Regex.Match(await glasgow.GetStringAsync(submitted.Headers.Location!.OriginalString), "<img src=\"([^\"]+)\"").Groups[1].Value;
         Assert.StartsWith("/photos/", address);
 
@@ -170,7 +170,7 @@ public class PhotoTests
     {
         using var first = new TestApp();
         var leeds = await first.SignedInAs("leeds");
-        await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg())]);
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg())]);
         Assert.Single(StoredFiles(first));
 
         // A fresh application: the database is deleted and refilled, and so are the photographs (Q2).

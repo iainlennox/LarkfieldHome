@@ -1,0 +1,3 @@
+# 7. The damage form posts to one address, chosen by its own button
+
+A browser exercise found the report page's separate `formaction` attributes fragile: a real browser dropped presses that relied on them and every photograph with them. `/damage` therefore carries a single form posting to `/damage`, and each button ("Upload photographs", "Remove" beside each photograph, "Submit incident") carries a hidden `action` field naming what it does; "Discard report" keeps its own small form at `/damage/discard`. All rules still belong to `QualityIncidentService`; the controller only dispatches. Nothing changes for the warehouse rule (AC2) or the drafting rule (AC4, AC5): the warehouse always comes from the sign-in claim and filing stores exactly the description in the box.

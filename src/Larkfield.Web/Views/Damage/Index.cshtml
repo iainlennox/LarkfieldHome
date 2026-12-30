@@ -1,5 +1,10 @@
 @model DamageForm
 @{ ViewData["Title"] = "Damaged stock"; }
+@* The form posts to /damage. It is the single entry point for everything on this page: the worker's own
+   "Upload photographs", the per-photograph "Remove" and "Submit incident" all carry a verb in the body,
+   so no button depends on formaction — which is exactly what a real browser exercise found missing.
+   The warehouse never appears on the form: it comes from the sign-in claim, and anything posted as a
+   warehouse value is ignored (AC2). *@
 <h1>Damaged stock</h1>
 <p class="notice" id="photo-warning"><b>Before you upload:</b> don't include people in a photograph.</p>
 @foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p class="notice problem" role="alert">@e.ErrorMessage</p> }
@@ -10,9 +15,10 @@
     {
         <p>
             <img src="@photo" alt="Photograph of damaged stock" width="120">
-            <form method="post" action="/damage/upload" asp-antiforgery="true" class="inline">
+            <form method="post" action="/damage" enctype="multipart/form-data" asp-antiforgery="true" class="inline">
                 @foreach (var field in new[] { ("itemNo", Model.ItemNo), ("quantity", Model.Quantity.ToString()), ("reason", Model.Reason), ("description", Model.Description) })
                 { <input type="hidden" name="@field.Item1" value="@field.Item2"> }
+                <input type="hidden" name="action" value="remove">
                 <input type="hidden" name="removeIndex" value="@Model.Photos.IndexOf(photo)">
                 <button class="quiet">Remove</button>
             </form>
@@ -31,7 +37,9 @@
     <label>Reason <input name="reason" value="@Model.Reason"></label>
     <label>Description <textarea name="description" rows="4">@Model.Description</textarea></label>
     <label>Photographs <input name="photos" type="file" accept="image/jpeg,image/png" multiple></label>
-    <button formaction="/damage/upload">Upload photographs</button>
-    <button formaction="/damage/submit">Submit incident</button>
+    <input type="hidden" name="action" value="upload">
+    <button>Upload photographs</button>
+    <input type="hidden" name="action" value="submit">
+    <button>Submit incident</button>
 </form>
 <form method="post" action="/damage/discard" asp-antiforgery="true"><button class="quiet">Discard report</button></form>

@@ -130,19 +130,26 @@ public class DamageController(QualityIncidentService incidents, OpsDb db, PhotoS
         return View(new DamageForm(draft?.ItemNo ?? "", draft?.Quantity ?? 1, draft?.Reason ?? "", draft?.Description ?? "", draft?.Photos ?? []));
     }
 
-    /// <summary>"Upload photographs": saves whatever has been typed plus the new files. Removing drops the chosen photograph and deletes its file.
-    /// Once photographs are attached, the configured model drafts a description of the damage into an empty textarea only — a description the worker
-    /// had already written is never touched, and if no model exists or the call fails the worker simply writes it themselves (AC4, AC5).</summary>
-    [HttpPost("/damage/upload")]
-    public async Task<IActionResult> Upload(string itemNo, int quantity, string reason, string description, List<IFormFile>? photos)
+    /// <summary>The one form on /damage posts here whatever button was pressed; the hidden "action" field says which.
+    /// Every action reads the warehouse solely from the sign-in claim and ignores anything else posted (AC2):
+    /// "upload" attaches the photographs and drafts an empty description only, "remove" drops a photograph and
+    /// deletes its file, "submit" files exactly the description in the box (AC4, AC5).</summary>
+    [HttpPost("/damage")]
+    public async Task<IActionResult> Handle(string action, string itemNo, string? quantity, string reason, string description, List<IFormFile>? photos)
     {
         var user = User.Identity!.Name!;
-        if (Request.Form.TryGetValue("removeIndex", out var removed) && int.TryParse(removed, out var index))
-            incidents.RemovePendingPhoto(user, index);   // "Remove" beside a photograph deletes its file from disk
+        if (action == "remove")
+        {
+            if (int.TryParse(Request.Form["removeIndex"], out var index))
+                incidents.RemovePendingPhoto(user, index);   // "Remove" beside a photograph deletes its file from disk
+            // The unfinished report must never list a photograph whose file is gone: resync it with what remains.
+            if (incidents.DraftFor(user) is { } draft) incidents.SaveDraft(user, draft with { Photos = [.. incidents.PendingPhotosFor(user)] });
+            return Redirect("/damage");   // everything typed survives: the report itself was never touched
+        }
 
         // Validate every incoming file first — type by magic bytes, size, then the count against what is already attached.
         // A refusal stores nothing at all: no partial upload ever reaches the disk.
-        var problem = await PhotoUploadService.ValidateAsync(photos, incidents.PendingPhotosFor(user).Count);
+        var problem = action == "upload" ? await PhotoUploadService.ValidateAsync(photos, incidents.PendingPhotosFor(user).Count) : null;
         IReadOnlyList<string> pendingPhotos = incidents.PendingPhotosFor(user);
         if (problem is null && (photos?.Any(f => f.Length > 0) ?? false))
         {
@@ -151,28 +158,29 @@ public class DamageController(QualityIncidentService incidents, OpsDb db, PhotoS
         }
 
         var trimmed = description ?? string.Empty;
-        // Drafting happens once photographs are attached. It fills an empty description only; the worker's own words always win.
-        var drafted = problem is null && pendingPhotos.Count > 0 && trimmed.Trim().Length == 0
-            ? await incidents.DraftDescriptionAsync(user, itemNo, quantity, reason)
+        var parsed = int.TryParse(quantity, out var qty) ? qty : 0;
+        // Drafting happens once photographs are attached and only on an upload. It fills an empty description only;
+        // the worker's own words always win, and filing stores exactly what is in the box when they press submit.
+        var drafted = action == "upload" && problem is null && pendingPhotos.Count > 0 && trimmed.Trim().Length == 0
+            ? await incidents.DraftDescriptionAsync(user, itemNo, parsed, reason)
             : null;
 
-        // Uploading keeps whatever has been typed: with files or not, the draft is refreshed. Removing first, then saving, preserves both.
-        incidents.SaveDraft(user, new DamageDraft(itemNo, quantity, reason, trimmed.Trim() is { Length: > 0 } typed ? typed : drafted ?? trimmed, [.. pendingPhotos]));
+        if (action == "submit") return await FileAsync(user, itemNo, quantity, reason, description ?? string.Empty, pendingPhotos);
+
+        // Uploading keeps whatever has been typed: with files or not, the report is saved back. Removing first, then saving, preserves both.
+        incidents.SaveDraft(user, new DamageDraft(itemNo, parsed, reason, trimmed.Trim() is { Length: > 0 } typed ? typed : drafted ?? trimmed, [.. pendingPhotos]));
 
         // With photographs attached but nothing drafted and no description typed, the worker is told to write it themselves.
-        if (problem is null) return Redirect(drafted is null && pendingPhotos.Count > 0 && trimmed.Trim().Length == 0 ? "/damage?note=no-draft" : "/damage");
-        return await Redisplay(new DamageForm(itemNo, quantity, reason, trimmed, [.. pendingPhotos]), problem);
+        if (problem is not null) return await Redisplay(new DamageForm(itemNo, parsed, reason, trimmed, [.. pendingPhotos]), problem);
+        return Redirect(drafted is null && pendingPhotos.Count > 0 && trimmed.Trim().Length == 0 ? "/damage?note=no-draft" : "/damage");
     }
 
-    [HttpPost("/damage/submit")]
-    public async Task<IActionResult> Submit(string itemNo, string? quantity, string reason, string description)
+    private async Task<IActionResult> FileAsync(string user, string itemNo, string? quantity, string reason, string description, IReadOnlyList<string> pendingPhotos)
     {
-        var user = User.Identity!.Name!;
         // The photographs were attached by the upload button and live as real files until submit only approves them.
-        var pendingPhotos = incidents.PendingPhotosFor(user);
         var valid = int.TryParse(quantity, out var qty) && qty >= 1 && !string.IsNullOrWhiteSpace(description);
         var problem = valid
-            ? await incidents.FileAsync(itemNo, Warehouse!, qty, reason, description.Trim(), pendingPhotos, user)
+            ? await incidents.FileAsync(itemNo, Warehouse!, qty, reason, description.Trim(), pendingPhotos, user)   // the warehouse comes from the claim, never the form
             : "Fill in every box, using a whole number for the quantity.";
         if (problem is not null) return await Redisplay(new DamageForm(itemNo, int.TryParse(quantity, out var n) ? n : 0, reason, description, [.. pendingPhotos]), problem);
 
@@ -193,10 +201,10 @@ public class DamageController(QualityIncidentService incidents, OpsDb db, PhotoS
         return Redirect("/damage");
     }
 
-    private async Task<IActionResult> Redisplay(DamageForm form, string problem)
+    private async Task<IActionResult> Redisplay(DamageForm form, string? problem)
     {
         ModelState.Clear();
-        foreach (var error in problem.Split('\n')) if (error.Length > 0) ModelState.AddModelError("", error);
+        if (problem is not null) foreach (var error in problem.Split('\n')) if (error.Length > 0) ModelState.AddModelError("", error);
         ViewBag.Items = await db.Items.AsNoTracking().OrderBy(i => i.Name).ToListAsync();
         return View("Index", form);
     }

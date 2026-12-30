@@ -43,7 +43,7 @@ public class DraftedDescriptionTests : IDisposable
         var leeds = await app.SignedInAs("leeds");
 
         // Uploading photographs fills the empty textarea with the model's drafted text.
-        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg())]);
+        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg())]);
         Assert.Equal(HttpStatusCode.Redirect, uploaded.StatusCode);
         var page = await leeds.GetStringAsync("/damage");
         Assert.Contains(Draft, page);
@@ -51,7 +51,7 @@ public class DraftedDescriptionTests : IDisposable
 
         // The worker edits the draft before submitting: exactly their edited text lands on the record, character for character.
         var edited = "A long crack runs down the left of the shade; the fitting is bent.";
-        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage/submit", Typed(edited));
+        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(edited));
         Assert.StartsWith("/incidents/", submitted.Headers.Location!.OriginalString);
         var incident = await app.With<OpsDb, QualityIncident>(d => d.Incidents.SingleAsync());
         Assert.Equal(edited, incident.Description);
@@ -66,7 +66,7 @@ public class DraftedDescriptionTests : IDisposable
         var app = NewApp();   // no model registered at all
         var leeds = await app.SignedInAs("leeds");
 
-        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg())]);
+        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg())]);
         Assert.Equal(HttpStatusCode.Redirect, uploaded.StatusCode);
         Assert.EndsWith("note=no-draft", uploaded.Headers.Location!.OriginalString);   // the worker is told to write it themselves
         var page = await leeds.GetStringAsync(uploaded.Headers.Location!);
@@ -76,7 +76,7 @@ public class DraftedDescriptionTests : IDisposable
 
         // Filing is unaffected: the worker writes the description themselves and submits successfully.
         var written = "The glass panel shattered against the shelf edge.";
-        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage/submit", Typed(written));
+        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(written));
         Assert.StartsWith("/incidents/", submitted.Headers.Location!.OriginalString);
         var incident = await app.With<OpsDb, QualityIncident>(d => d.Incidents.SingleAsync());
         Assert.Equal(written, incident.Description);
@@ -89,14 +89,14 @@ public class DraftedDescriptionTests : IDisposable
         var leeds = await app.SignedInAs("leeds");
 
         // Nothing was drafted, so the upload succeeds and leads back to the report with the message asking the worker to write it.
-        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg())]);
+        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg())]);
         Assert.Equal(HttpStatusCode.Redirect, uploaded.StatusCode);
         var page = await leeds.GetStringAsync(uploaded.Headers.Location!);
         Assert.Contains("No description could be drafted", page);   // the same escaping applies here; only a plain substring is checked
         Assert.Contains("<img", page);   // the photograph is attached regardless
 
         var written = "Cracked on impact with a pallet.";
-        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage/submit", Typed(written));
+        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(written));
         Assert.StartsWith("/incidents/", submitted.Headers.Location!.OriginalString);
         Assert.Equal(written, (await app.With<OpsDb, QualityIncident>(d => d.Incidents.SingleAsync())).Description);
     }
@@ -110,13 +110,13 @@ public class DraftedDescriptionTests : IDisposable
 
         // A description already in the box when the photographs arrive: the model's words never replace it.
         var workersOwn = "Written by Priya before the photographs were taken.";
-        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(workersOwn), [("photo1", "jpg", Jpeg())]);
+        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(workersOwn), [("photo1", "jpg", Jpeg())]);
         Assert.Equal(HttpStatusCode.Redirect, uploaded.StatusCode);
         var page = await leeds.GetStringAsync("/damage");
         Assert.Contains(workersOwn, page);
         Assert.DoesNotContain(Draft, page);
 
-        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage/submit", Typed(workersOwn));
+        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(workersOwn));
         Assert.StartsWith("/incidents/", submitted.Headers.Location!.OriginalString);
         Assert.Equal(workersOwn, (await app.With<OpsDb, QualityIncident>(d => d.Incidents.SingleAsync())).Description);
     }

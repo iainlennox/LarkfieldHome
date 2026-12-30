@@ -12,6 +12,7 @@ public class DamagePageTests : IDisposable
     public void Dispose() => app.Dispose();
 
     static byte[] Jpeg(int size = 64) => [0xFF, 0xD8, 0xFF, .. Enumerable.Repeat((byte)0x42, size - 3), 0xFF, 0xD9];
+    static byte[] Png() => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     static Dictionary<string, string> Typed(string description = "The shade was cracked when it fell off the shelf.") =>
         new() { ["itemNo"] = "LAMP", ["quantity"] = "3", ["reason"] = "Dropped in transit", ["description"] = description };
@@ -25,9 +26,33 @@ public class DamagePageTests : IDisposable
         // A form with a file input posts nothing unless its enctype is multipart/form-data:
         // without it a browser drops every chosen photograph before sending. Requests made directly
         // to /damage/upload never showed this, so the page itself is what's checked here.
-        var uploadForm = Regex.Match(page, "<form[^>]*action=\"/damage\"[^>]*>").Value;
+        var uploadForm = Regex.Match(page, "<form[^>]*action=\"/damage\"[^>]*>").Value;   // just the opening tag
         Assert.Contains("enctype=\"multipart/form-data\"", uploadForm);
         Assert.Contains("<input name=\"photos\" type=\"file\"", page);
+        // Every button of the one form names its action in a hidden field: a browser needs no other cue.
+        foreach (var verb in new[] { "upload", "submit" })
+            Assert.Matches(new Regex($"name=\"action\" value=\"{verb}\">\\s*<button[^>]*>(Upload photographs|Submit incident)</button>", RegexOptions.Singleline), page);
+        Assert.DoesNotContain("formaction", page);   // no button relies on an attribute browsers may drop
+    }
+
+    [Fact]
+    public async Task The_form_offers_no_warehouse_and_a_posted_one_is_ignored()
+    {
+        var leeds = await app.SignedInAs("leeds");
+
+        // No warehouse choice anywhere on the form.
+        var page = await leeds.GetStringAsync("/damage");
+        Assert.DoesNotContain("warehouse", page.ToLowerInvariant());
+
+        // A posted form naming the other warehouse is ignored entirely: the report files for the worker's own warehouse.
+        var fields = Typed();
+        fields["warehouse"] = Warehouses.Glasgow;   // an injected field a tampered or confused form might carry
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", fields, [("photo1", "jpg", Jpeg()), ("photo2", "png", Png())], action: "upload");
+        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage", new Dictionary<string, string>(fields), null, action: "submit");
+        Assert.StartsWith("/incidents/", submitted.Headers.Location!.OriginalString);
+
+        var incident = await app.With<OpsDb, QualityIncident>(d => d.Incidents.SingleAsync());
+        Assert.Equal(Warehouses.Leeds, incident.Warehouse);   // from the sign-in claim, never the form
     }
 
     [Fact]
@@ -36,7 +61,7 @@ public class DamagePageTests : IDisposable
         var leeds = await app.SignedInAs("leeds");
 
         // Type a report, leave and come back: everything is still there. The form offers no warehouse choice.
-        await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(),
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(),
             [("photo1", "jpg", Jpeg()), ("photo2", "png", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])]);
         Assert.DoesNotContain("<select name=\"From\"", await leeds.GetStringAsync("/damage"));
 
@@ -54,9 +79,9 @@ public class DamagePageTests : IDisposable
     {
         var leeds = await app.SignedInAs("leeds");
         // Nothing is filed until the explicit submit: first the photographs are attached, then the worker submits.
-        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg()), ("photo2", "png", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])]);
+        var uploaded = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg()), ("photo2", "png", [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])]);
         Assert.Equal(HttpStatusCode.Redirect, uploaded.StatusCode);
-        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage/submit", Typed());
+        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed());
         Assert.NotNull(submitted.Headers.Location);
         Assert.StartsWith("/incidents/", submitted.Headers.Location!.OriginalString);   // relative Location: compare the raw string
         var id = await app.With<OpsDb, Guid>(d => d.Incidents.Select(i => i.Id).SingleAsync());
@@ -85,7 +110,7 @@ public class DamagePageTests : IDisposable
     public async Task Discarding_removes_the_unfinished_report()
     {
         var leeds = await app.SignedInAs("leeds");
-        await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg())]);
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg())]);
         await TestApp.Post(leeds, "/damage", "/damage/discard", new());
 
         var fresh = await leeds.GetStringAsync("/damage");
@@ -98,9 +123,9 @@ public class DamagePageTests : IDisposable
     public async Task Removing_a_photograph_keeps_everything_typed()
     {
         var leeds = await app.SignedInAs("leeds");
-        await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), [("photo1", "jpg", Jpeg())]);
+        await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), [("photo1", "jpg", Jpeg())]);
 
-        var removed = await TestApp.PostMultipart(leeds, "/damage", "/damage/upload", Typed(), null, removeIndex: 0);
+        var removed = await TestApp.PostMultipart(leeds, "/damage", "/damage", Typed(), null, removeIndex: 0);
         Assert.Equal(HttpStatusCode.Redirect, removed.StatusCode);
         var page = await leeds.GetStringAsync(removed.Headers.Location!);
         Assert.DoesNotContain("<img", page);
@@ -122,12 +147,14 @@ public class DamagePageTests : IDisposable
     public async Task Posting_without_a_description_returns_the_form_with_a_problem_and_files_nothing()
     {
         var leeds = await app.SignedInAs("leeds");
-        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage/submit",
+        var refused = await TestApp.PostMultipart(leeds, "/damage", "/damage",
             new() { ["itemNo"] = "LAMP", ["quantity"] = "3", ["reason"] = "Dropped in transit", ["description"] = "" },
-            [("photo1", "jpg", Jpeg())]);
+            [("photo1", "jpg", Jpeg())], action: "upload");   // attach the photograph first, exactly as the upload button does
+        var submitted = await TestApp.PostMultipart(leeds, "/damage", "/damage",
+            new() { ["itemNo"] = "LAMP", ["quantity"] = "3", ["reason"] = "Dropped in transit", ["description"] = "" });
 
-        Assert.Equal(HttpStatusCode.OK, refused.StatusCode);
-        var html = await refused.Content.ReadAsStringAsync();
+        Assert.Equal(HttpStatusCode.OK, submitted.StatusCode);
+        var html = await submitted.Content.ReadAsStringAsync();
         Assert.Contains("role=\"alert\"", html);
         Assert.Empty(await app.With<OpsDb, List<QualityIncident>>(d => d.Incidents.ToListAsync()));
     }

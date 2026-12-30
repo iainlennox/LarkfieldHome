@@ -74,13 +74,16 @@ public sealed class TestApp : WebApplicationFactory<Program>
         return await client.PostAsync(url, new FormUrlEncodedContent(Tokenised(TokenOf(client, html), form)));
     }
 
-    /// <summary>Posts a multipart form (as the damage page does with its file input), carrying the antiforgery token.</summary>
+    /// <summary>Posts a multipart form (as the damage page does with its file input), carrying the antiforgery token.
+    /// The action field names the pressed button exactly as the page's own hidden fields do; without it the post
+    /// could not have come from the form. The button is inferred: a removal removes, chosen files upload, otherwise submit.</summary>
     public static async Task<HttpResponseMessage> PostMultipart(HttpClient client, string page, string url,
-        Dictionary<string, string> fields, List<(string Name, string FileName, byte[] Content)>? files = null, int removeIndex = -1)
+        Dictionary<string, string> fields, List<(string Name, string FileName, byte[] Content)>? files = null, int removeIndex = -1, string action = "")
     {
         var html = await client.GetStringAsync(page);
         var content = new MultipartFormDataContent();
         content.Add(new StringContent(TokenOf(client, html)), "__RequestVerificationToken");
+        content.Add(new StringContent(action.Length > 0 ? action : removeIndex >= 0 ? "remove" : files is { Count: > 0 } ? "upload" : "submit"), "action");
         foreach (var field in fields) content.Add(new StringContent(field.Value), field.Key);
         if (removeIndex >= 0) content.Add(new StringContent(removeIndex.ToString()), "removeIndex");
         foreach (var file in files ?? [])
