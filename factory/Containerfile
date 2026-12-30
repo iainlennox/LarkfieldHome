@@ -1,0 +1,9 @@
+# The builder's sandbox. It runs without a network, so every package is restored here.
+FROM mcr.microsoft.com/dotnet/sdk:11.0
+RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends socat ripgrep && rm -rf /var/lib/apt/lists/*
+ENV HOME=/home/app NUGET_PACKAGES=/nuget NuGetAudit=false DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 \
+    MSBUILDDISABLENODEREUSE=1 DOTNET_CLI_USE_MSBUILD_SERVER=0 UseSharedCompilation=false
+COPY noah /opt/noah
+COPY source /restore
+RUN mkdir -p /home/app /nuget && cd /restore && dotnet restore && dotnet tool restore && rm -rf /restore && chmod -R a+rwX /home/app /nuget
+WORKDIR /work
