@@ -1,0 +1,7 @@
+@model Persona[]
+@{ ViewData["Title"] = "Sign in"; }
+<h1>Sign in</h1>
+<p>Choose one of the demo's people.</p>
+<form method="post" action="/sign-in" asp-antiforgery="true" class="people">
+    @foreach (var p in Model) { <button name="persona" value="@p.Key"><b>@p.Name</b><br>@p.Role@(p.Warehouse is null ? "" : $", {p.Warehouse}")</button> }
+</form>

@@ -1,0 +1,30 @@
+@model Evidence<RiskReport>
+@inject TimeProvider Clock
+@{ ViewData["Title"] = "Orders at risk"; var r = Model.Value; var now = Clock.GetUtcNow(); }
+<h1>Orders at risk</h1>
+<p>@r.Rows.Count of @r.OpenLines open order lines due by @r.To.ToString("dddd d MMMM") can't be fulfilled in time.</p>
+<div class="scroll"><table>
+    <thead><tr><th>Due</th><th>Order</th><th>Item</th><th>Warehouse</th><th class="n">Ordered</th><th class="n">Short</th><th>Why</th><th>What could help</th></tr></thead>
+    <tbody>
+    @foreach (var row in r.Rows)
+    {
+        <tr>
+            <td>@row.DueDate.ToString("ddd d MMM")</td><td><b>@row.OrderNo</b><br>@row.Customer</td><td>@row.ItemName</td><td>@row.Warehouse</td>
+            <td class="n">@row.Quantity</td><td class="n"><b>@row.Short</b></td><td>@row.Reason</td>
+            <td>
+                @if (row.AlreadyRequested > 0) { <span>@row.AlreadyRequested on a transfer.</span> }
+                @if (row.Suggested > 0) { <a href="/transfers/new?itemNo=@row.ItemNo&from=@row.OtherWarehouse&to=@row.Warehouse&quantity=@row.Suggested">Move @row.Suggested from @row.OtherWarehouse</a> }
+                else if (row.AlreadyRequested == 0) { <span>None free in @row.OtherWarehouse</span> }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table></div>
+<h2>Where these figures come from</h2>
+<ul>
+    @foreach (var (warehouse, asOf) in r.OldestStock)
+    {
+        <li>@warehouse stock: oldest figure from @asOf.ToString("d MMM HH:mm") @if (now - asOf > StockQueries.FreshFor) { <b class="old">Out of date</b> }</li>
+    }
+</ul>
+<form method="post" action="/stock/refresh" asp-antiforgery="true"><button>Refresh stock</button></form>

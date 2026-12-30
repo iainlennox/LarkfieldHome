@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] - Larkfield Home</title><link rel="stylesheet" href="~/site.css">
+</head>
+<body>
+<header>
+    <strong>Larkfield Home</strong>
+    @if (User.Identity!.IsAuthenticated)
+    {
+        <nav>
+            @if (User.IsInRole(Roles.Warehouse)) { <a href="/tasks">Stock checks</a> }
+            else { <a href="/">Orders at risk</a> <a href="/transfers">Transfers</a> }
+        </nav>
+        <form method="post" action="/sign-out" asp-antiforgery="true"><span>@User.Identity.Name</span> <button class="quiet">Sign out</button></form>
+    }
+</header>
+<main>
+    @if (TempData["Message"] is string message) { <p class="notice" role="status">@message</p> }
+    @if (TempData["Problem"] is string problem) { <p class="notice problem" role="alert">@problem</p> }
+    @RenderBody()
+</main>
+<footer>A demo with invented data. The company, people and orders aren't real.</footer>
+</body>
+</html>

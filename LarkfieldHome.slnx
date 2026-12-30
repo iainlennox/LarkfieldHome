@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Larkfield.Web/Larkfield.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Larkfield.Tests/Larkfield.Tests.csproj" />
+  </Folder>
+</Solution>

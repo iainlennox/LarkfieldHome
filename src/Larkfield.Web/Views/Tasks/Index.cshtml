@@ -1,0 +1,11 @@
+@model List<StockCheckTask>
+@{ ViewData["Title"] = "Stock checks"; }
+<h1>Stock checks</h1>
+@if (Model.Count == 0) { <p>Nothing to check.</p> }
+@foreach (var t in Model)
+{
+    <section class="card"><h2>@t.ItemNo</h2><p>Check that @t.Quantity are on the shelf in @t.Warehouse.</p>
+    @if (t.Counted is { } counted) { <p><b>Counted @counted</b> by @t.CompletedBy</p> }
+    else { <form method="post" action="/tasks/@t.Id/complete" asp-antiforgery="true" class="stack"><label>Number counted <input name="counted" type="number" min="0" required inputmode="numeric"></label><button>Record count</button></form> }
+    </section>
+}

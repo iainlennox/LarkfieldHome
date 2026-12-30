@@ -1,0 +1,11 @@
+@model TransferForm
+@{ ViewData["Title"] = "Request a transfer"; }
+<h1>Request a transfer</h1>
+@foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p class="notice problem" role="alert">@e.ErrorMessage</p> }
+<form method="post" action="/transfers/new" asp-antiforgery="true" class="stack">
+    <label>Item <select name="ItemNo">@foreach (var i in (List<Item>)ViewBag.Items) { <option value="@i.ItemNo" selected="@(i.ItemNo == Model.ItemNo)">@i.Name</option> }</select></label>
+    <label>From <select name="From">@foreach (var w in Warehouses.All) { <option selected="@(w == Model.From)">@w</option> }</select></label>
+    <label>To <select name="To">@foreach (var w in Warehouses.All) { <option selected="@(w == Model.To)">@w</option> }</select></label>
+    <label>Quantity <input name="Quantity" type="number" min="1" required value="@Model.Quantity"></label>
+    <button>Request transfer</button>
+</form>
