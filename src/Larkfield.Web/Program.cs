@@ -20,6 +20,8 @@ builder.Services.AddSingleton<TimeProvider, DemoClock>();
 builder.Services.AddScoped<RiskReportService>();
 builder.Services.AddScoped<TransferService>();
 builder.Services.AddScoped<QualityIncidentService>();
+builder.Services.AddSingleton<DamageDraftStore>();
+builder.Services.AddSingleton<FiledPhotos>();
 builder.Services.AddScoped<StockCheckHandler>();
 builder.Services.AddScoped<IMessageSender, LocalMessageSender>();
 builder.Services.AddAssistant(builder.Configuration);

@@ -1,5 +1,6 @@
 @model QualityIncident
 @{ ViewData["Title"] = "Incident " + Model.ItemNo; }
+@inject Larkfield.Web.Services.QualityIncidentService incidents
 <h1>@Model.ItemNo — @Model.Warehouse</h1>
 <section class="card">
     <p><b>Status:</b> @Model.Status</p>
@@ -7,6 +8,10 @@
     <p><b>Reason:</b> @Model.Reason</p>
     <p><b>Reported by:</b> @Model.ReportedBy on @Model.ReportedAt.ToString("d MMM yyyy HH:mm")</p>
     <p><b>Description:</b> @Model.Description</p>
+    @foreach (var path in incidents.PhotoPaths(Model.Id))
+    {
+        <img src="@path" alt="Photograph of the damage" width="160">
+    }
     @if (Model.Status == IncidentStatus.Closed)
     {
         <p>Closed by @Model.ReviewedBy on @Model.ReviewedAt!.Value.ToString("d MMM yyyy HH:mm").</p>

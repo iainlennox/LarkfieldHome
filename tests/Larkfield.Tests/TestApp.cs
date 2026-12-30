@@ -61,6 +61,20 @@ public sealed class TestApp : WebApplicationFactory<Program>
         return await client.PostAsync(url, new FormUrlEncodedContent(form));
     }
 
+    /// <summary>Posts a multipart form (as the damage page does with its file input), carrying the antiforgery token.</summary>
+    public static async Task<HttpResponseMessage> PostMultipart(HttpClient client, string page, string url,
+        Dictionary<string, string> fields, List<(string Name, string FileName, byte[] Content)>? files = null, int removeIndex = -1)
+    {
+        var html = await client.GetStringAsync(page);
+        using var content = new MultipartFormDataContent();
+        content.Add(new StringContent(Regex.Match(html, "__RequestVerificationToken\"[^>]*value=\"([^\"]+)").Groups[1].Value), "__RequestVerificationToken");
+        foreach (var field in fields) content.Add(new StringContent(field.Value), field.Key);
+        if (removeIndex >= 0) content.Add(new StringContent(removeIndex.ToString()), "removeIndex");
+        foreach (var file in files ?? [])
+            content.Add(new ByteArrayContent(file.Content), "photos", $"{file.Name}.{file.FileName}");
+        return await client.PostAsync(url, content);
+    }
+
     protected override void Dispose(bool disposing)
     {
         base.Dispose(disposing);

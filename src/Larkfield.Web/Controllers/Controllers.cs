@@ -115,6 +115,69 @@ public class TasksController(TransferService transfers, OpsDb db) : Controller
     }
 }
 
+[Authorize(Roles = Roles.Warehouse)]   // planners and managers are sent to /denied by the cookie's AccessDeniedPath
+public class DamageController(QualityIncidentService incidents, OpsDb db) : Controller
+{
+    private string? Warehouse => User.FindFirst("warehouse")?.Value;
+
+    [HttpGet("/damage")]
+    public async Task<IActionResult> Index()
+    {
+        ViewBag.Items = await db.Items.AsNoTracking().OrderBy(i => i.Name).ToListAsync();
+        var draft = incidents.DraftFor(User.Identity!.Name!);
+        return View(new DamageForm(draft?.ItemNo ?? "", draft?.Quantity ?? 1, draft?.Reason ?? "", draft?.Description ?? "", draft?.Photos ?? []));
+    }
+
+    /// <summary>"Upload photographs": saves whatever has been typed plus the new files. Removing drops the chosen photograph.</summary>
+    [HttpPost("/damage/upload")]
+    public IActionResult Upload(string itemNo, int quantity, string reason, string description, List<IFormFile>? photos, int removeIndex = -1)
+    {
+        var user = User.Identity!.Name!;
+        var draft = incidents.DraftFor(user) ?? new DamageDraft(itemNo, quantity, reason, description, []);
+        var kept = new List<string>(draft.Photos);
+        if (removeIndex >= 0 && removeIndex < kept.Count) kept.RemoveAt(removeIndex);   // nothing is removed from disk in this demo build
+        foreach (var photo in (photos ?? []).Where(p => p.Length > 0))
+            kept.Add($"/damage/photos/{Guid.NewGuid():N}{System.IO.Path.GetExtension(photo.FileName).ToLowerInvariant()}");
+
+        incidents.SaveDraft(user, new DamageDraft(itemNo, quantity, reason, description, kept));
+        return Redirect("/damage");
+    }
+
+    [HttpPost("/damage/submit")]
+    public async Task<IActionResult> Submit(string itemNo, int quantity, string reason, string description)
+    {
+        var user = User.Identity!.Name!;
+        // Photographs were attached by the upload button and live with the draft in the store; submit only approves them.
+        var saved = incidents.DraftFor(user);
+        var problem = ModelState.IsValid && !string.IsNullOrWhiteSpace(description) && (saved?.Photos.Count ?? 0) > 0
+            ? await incidents.FileAsync(itemNo, Warehouse!, quantity, reason, description.Trim(), saved.Photos, user)
+            : "Attach a photograph and describe the damage before submitting.";
+        if (problem is not null) return await Redisplay(new DamageForm(itemNo, quantity, reason, description, saved?.Photos ?? []), problem);
+
+        incidents.DiscardDraft(user);
+        TempData["Message"] = "Incident filed.";
+        var incident = await db.Incidents.OrderByDescending(i => i.ReportedAt).FirstAsync();
+        return Redirect($"/incidents/{incident.Id}");
+    }
+
+    [HttpPost("/damage/discard")]
+    public IActionResult Discard()
+    {
+        incidents.DiscardDraft(User.Identity!.Name!);
+        return Redirect("/damage");
+    }
+
+    private async Task<IActionResult> Redisplay(DamageForm form, string problem)
+    {
+        ModelState.Clear();
+        foreach (var error in problem.Split('\n')) if (error.Length > 0) ModelState.AddModelError("", error);
+        ViewBag.Items = await db.Items.AsNoTracking().OrderBy(i => i.Name).ToListAsync();
+        return View("Index", form);
+    }
+}
+
+public record DamageForm(string ItemNo, int Quantity, string Reason, string Description, List<string> Photos);
+
 [Authorize]   // every signed-in role; warehouse staff are limited to their own warehouse below
 public class IncidentsController(QualityIncidentService incidents, OpsDb db) : Controller
 {

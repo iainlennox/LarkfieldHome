@@ -1,0 +1,36 @@
+@model DamageForm
+@{ ViewData["Title"] = "Damaged stock"; }
+<h1>Damaged stock</h1>
+<p class="notice">Don't include people in a photograph.</p>
+@foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p class="notice problem" role="alert">@e.ErrorMessage</p> }
+
+@if (Model.Photos.Count > 0)
+{
+    foreach (var photo in Model.Photos)
+    {
+        <p>
+            <img src="@photo" alt="Photograph of damaged stock" width="120">
+            <form method="post" action="/damage/upload" asp-antiforgery="true" class="inline">
+                @foreach (var field in new[] { ("itemNo", Model.ItemNo), ("quantity", Model.Quantity.ToString()), ("reason", Model.Reason), ("description", Model.Description) })
+                { <input type="hidden" name="@field.Item1" value="@field.Item2"> }
+                <input type="hidden" name="removeIndex" value="@Model.Photos.IndexOf(photo)">
+                <button class="quiet">Remove</button>
+            </form>
+        </p>
+    }
+}
+
+<form method="post" action="/damage" asp-antiforgery="true" class="stack">
+    <label>Item
+        <select name="itemNo">
+            @foreach (var i in (List<Item>)ViewBag.Items) { <option value="@i.ItemNo" selected="@(i.ItemNo == Model.ItemNo)">@i.Name (@i.ItemNo)</option> }
+        </select>
+    </label>
+    <label>Quantity damaged <input name="quantity" type="number" min="1" value="@Model.Quantity"></label>
+    <label>Reason <input name="reason" value="@Model.Reason"></label>
+    <label>Description <textarea name="description" rows="4">@Model.Description</textarea></label>
+    <label>Photographs <input name="photos" type="file" accept="image/jpeg,image/png" multiple></label>
+    <button formaction="/damage/upload">Upload photographs</button>
+    <button formaction="/damage/submit">Submit incident</button>
+</form>
+<form method="post" action="/damage/discard" asp-antiforgery="true"><button class="quiet">Discard report</button></form>
