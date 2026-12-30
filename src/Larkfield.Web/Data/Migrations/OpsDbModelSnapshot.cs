@@ -15,7 +15,7 @@ partial class OpsDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261230171329_Initial";
+    public override string LastMigrationId => "20261230184543_AddQualityIncidents";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -122,6 +122,52 @@ partial class OpsDbModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("PurchaseLines");
+            });
+
+        modelBuilder.Entity("Larkfield.Web.Data.QualityIncident", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ItemNo")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<int>("Quantity")
+                    .HasColumnType("INTEGER");
+
+                b.Property<string>("Reason")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime>("ReportedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ReportedBy")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<DateTime?>("ReviewedAt")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("ReviewedBy")
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Status")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.Property<string>("Warehouse")
+                    .IsRequired()
+                    .HasColumnType("TEXT");
+
+                b.HasKey("Id");
+
+                b.ToTable("Incidents");
             });
 
         modelBuilder.Entity("Larkfield.Web.Data.SalesLine", b =>

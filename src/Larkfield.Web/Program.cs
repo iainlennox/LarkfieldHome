@@ -19,6 +19,7 @@ builder.Services.AddDbContext<OpsDb>(o => o.UseSqlite($"Data Source={database}")
 builder.Services.AddSingleton<TimeProvider, DemoClock>();
 builder.Services.AddScoped<RiskReportService>();
 builder.Services.AddScoped<TransferService>();
+builder.Services.AddScoped<QualityIncidentService>();
 builder.Services.AddScoped<StockCheckHandler>();
 builder.Services.AddScoped<IMessageSender, LocalMessageSender>();
 builder.Services.AddAssistant(builder.Configuration);

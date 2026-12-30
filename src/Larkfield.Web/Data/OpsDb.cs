@@ -59,6 +59,24 @@ public class Transfer
     public string? DecidedBy { get; set; }
 }
 
+public enum IncidentStatus { Open, Closed }
+
+/// <summary>A quality incident filed by warehouse staff. Its own ReportedBy/ReviewedBy fields record who did what.</summary>
+public class QualityIncident
+{
+    public Guid Id { get; set; }
+    public string ItemNo { get; set; } = "";
+    public string Warehouse { get; set; } = "";
+    public int Quantity { get; set; }
+    public string Reason { get; set; } = "";
+    public IncidentStatus Status { get; set; }
+    public string ReportedBy { get; set; } = "";
+    public DateTime ReportedAt { get; set; }
+    public string? ReviewedBy { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+    public string Description { get; set; } = "";
+}
+
 public class OutboxMessage
 {
     public Guid Id { get; set; }
@@ -99,11 +117,14 @@ public class OpsDb(DbContextOptions<OpsDb> options) : DbContext(options)
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<StockCheckTask> Tasks => Set<StockCheckTask>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
+    public DbSet<QualityIncident> Incidents => Set<QualityIncident>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.Entity<Stock>().HasKey(s => new { s.ItemNo, s.Warehouse });
         model.Entity<Transfer>().Property(t => t.Status).HasConversion<string>().IsConcurrencyToken();
+        model.Entity<QualityIncident>().Property(i => i.Status).HasConversion<string>();
+        model.Entity<QualityIncident>().Property(i => i.Id).ValueGeneratedNever();
         model.Entity<StockCheckTask>().Property(t => t.Id).ValueGeneratedNever();
         model.Entity<StockCheckTask>().Property(t => t.Counted).IsConcurrencyToken();
         model.Entity<OutboxMessage>().Property(m => m.Id).ValueGeneratedNever();
