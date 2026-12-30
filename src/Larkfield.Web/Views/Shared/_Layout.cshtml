@@ -12,6 +12,7 @@
         <nav>
             @if (User.IsInRole(Roles.Warehouse)) { <a href="/tasks">Stock checks</a> }
             else { <a href="/">Orders at risk</a> <a href="/transfers">Transfers</a> }
+            <a href="/incidents">Incidents</a>
             <a href="/assistant">Assistant</a>
         </nav>
         <form method="post" action="/sign-out" asp-antiforgery="true"><span>@User.Identity.Name</span> <button class="quiet">Sign out</button></form>

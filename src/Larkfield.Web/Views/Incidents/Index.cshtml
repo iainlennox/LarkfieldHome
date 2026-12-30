@@ -1,0 +1,15 @@
+@model List<QualityIncident>
+@{ ViewData["Title"] = "Quality incidents"; }
+<h1>Quality incidents</h1>
+@if (ViewBag.Open is int open) { <p>@IncidentText.Count(open)</p> }
+@if (User.IsInRole(Roles.Warehouse)) { <p><a class="button" href="/damage">Report damaged stock</a></p> }
+@if (Model.Count == 0) { <p>No incidents yet.</p> }
+else
+{
+    <div class="scroll"><table><thead><tr><th>Reported</th><th>Item</th><th class="n">Damaged</th><th>Warehouse</th><th>Why</th><th>Reported by</th><th>Status</th></tr></thead><tbody>
+    @foreach (var i in Model)
+    {
+        <tr><td><time datetime="@i.ReportedAt.ToString("s")Z">@i.ReportedAt.ToString("d MMM yyyy HH:mm")</time></td><td><a href="/incidents/@i.Id">@(ViewBag.Names[i.ItemNo]) (@i.ItemNo)</a></td><td class="n">@i.Quantity</td><td>@i.Warehouse</td><td>@i.Reason</td><td>@i.ReportedBy</td><td>@i.Status</td></tr>
+    }
+    </tbody></table></div>
+}

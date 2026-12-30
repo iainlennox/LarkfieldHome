@@ -14,11 +14,17 @@ if (!builder.Environment.IsDevelopment())
 
 var database = builder.Configuration["Database"] ?? Path.Combine(builder.Environment.ContentRootPath, "App_Data", "larkfield.db");
 Directory.CreateDirectory(Path.GetDirectoryName(database)!);
+// Named after the database and emptied with it, so two databases in one folder don't share photographs
+var photos = new PhotoStore(Path.GetFullPath(Path.ChangeExtension(database, null) + "-photos"));
 
 builder.Services.AddDbContext<OpsDb>(o => o.UseSqlite($"Data Source={database}"));
 builder.Services.AddSingleton<TimeProvider, DemoClock>();
 builder.Services.AddScoped<RiskReportService>();
 builder.Services.AddScoped<TransferService>();
+builder.Services.AddSingleton(photos);
+builder.Services.AddSingleton<DamageReportStore>();
+builder.Services.AddScoped<DamageDescriber>();
+builder.Services.AddScoped<QualityIncidentService>();
 builder.Services.AddScoped<StockCheckHandler>();
 builder.Services.AddScoped<IMessageSender, LocalMessageSender>();
 builder.Services.AddAssistant(builder.Configuration);
@@ -35,6 +41,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<OpsDb>();
     await db.Database.EnsureDeletedAsync();
+    photos.DeleteAll();
     await db.Database.MigrateAsync();
     await SeedData.AddAsync(db);
 }

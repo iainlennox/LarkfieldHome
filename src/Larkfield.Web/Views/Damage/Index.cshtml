@@ -1,0 +1,41 @@
+@model DamageReport
+@{
+    ViewData["Title"] = "Damaged stock";
+    var description = Model.Description ?? "";
+    // HTML drops the first line break in a text area, so one that belongs to the text needs another before it
+    if (description.StartsWith('\n') || description.StartsWith('\r')) { description = "\n" + description; }
+}
+<h1>Damaged stock</h1>
+@foreach (var e in ViewData.ModelState.Values.SelectMany(v => v.Errors)) { <p class="notice problem" role="alert">@e.ErrorMessage</p> }
+<p>Your report is kept until you submit it, discard it or the application restarts. It isn't an incident until you submit it.</p>
+<form method="post" action="/damage/submit" enctype="multipart/form-data" asp-antiforgery="true" class="stack wide" id="damage" novalidate>
+    <input type="hidden" name="reportId" value="@Model.Id">
+    <label>Item <select name="itemNo"><option value="">Choose an item</option>@foreach (var i in (List<Item>)ViewBag.Items) { <option value="@i.ItemNo" selected="@(i.ItemNo == Model.ItemNo)">@i.Name</option> }</select></label>
+    <label>How many are damaged? <input name="quantity" type="number" min="1" inputmode="numeric" value="@Model.Quantity"></label>
+    <label>Why was it damaged? <input name="reason" value="@Model.Reason" autocomplete="off"></label>
+
+    <fieldset>
+        <legend>Photographs</legend>
+        <p class="notice"><b>Don't include people in a photograph.</b> If somebody is in one, remove it before you submit. Photographs may be sent to another company's model to draft the description.</p>
+        @if (Model.Photos.Count > 0)
+        {
+            <div class="photos">
+                @for (var n = 0; n < Model.Photos.Count; n++)
+                {
+                    <div><img src="/damage/photos/@Model.Photos[n]" alt="Photograph @(n + 1)" id="photo-@n"><button class="quiet" formaction="/damage/remove/@Model.Photos[n]" aria-describedby="photo-@n">Remove</button></div>
+                }
+            </div>
+        }
+        <label>Choose up to @QualityIncidentService.MaxPhotos JPEG or PNG files, @QualityIncidentService.MaxPhotoMegabytes MB each <input name="photos" type="file" accept="image/jpeg,image/png" multiple></label>
+        <button formaction="/damage/upload">Upload photographs</button>
+        <p>A description may be drafted after you upload, which can take up to a minute.</p>
+    </fieldset>
+
+    <label for="description">Description of the damage</label>
+    @if (Model.DraftIsOutOfDate) { <p class="notice" id="about-description">The photographs have changed since this description was drafted. Check that it still fits, and change anything that's wrong.</p> }
+    else if (Model.DescriptionIsDraft) { <p class="notice" id="about-description">This description was drafted from your photographs. Check it, and change anything that's wrong.</p> }
+    else if (Model.NeedsDescription && Model.Photos.Count > 0) { <p class="notice" id="about-description">No description was drafted. Write one yourself.</p> }
+    <textarea name="description" id="description" rows="6" aria-describedby="about-description">@description</textarea>
+    <div><button>Submit incident</button> <button class="quiet" formaction="/damage/discard">Discard report</button></div>
+</form>
+<script src="~/damage.js"></script>

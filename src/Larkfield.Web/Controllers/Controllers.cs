@@ -30,10 +30,14 @@ public class AccountController : Controller
 }
 
 [Authorize(Roles = Roles.Planner + "," + Roles.Manager)]
-public class RiskController(RiskReportService reports, OpsDb db, TimeProvider clock) : Controller
+public class RiskController(RiskReportService reports, QualityIncidentService incidents, OpsDb db, TimeProvider clock) : Controller
 {
     [HttpGet("/")]
-    public async Task<IActionResult> Index() => View(await reports.ThisWeekAsync());
+    public async Task<IActionResult> Index()
+    {
+        if (User.IsInRole(Roles.Manager)) ViewBag.OpenIncidents = await incidents.CountOpenAsync();
+        return View(await reports.ThisWeekAsync());
+    }
 
     /// <summary>Stands in for reading the warehouse system again: the quantities stay the same and the time is updated.</summary>
     [HttpPost("/stock/refresh")]

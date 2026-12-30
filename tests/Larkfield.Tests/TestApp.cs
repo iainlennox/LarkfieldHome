@@ -24,6 +24,8 @@ public sealed class TestApp : WebApplicationFactory<Program>
     private readonly string folder = Directory.CreateTempSubdirectory("larkfield-").FullName;
     public FixedClock Clock { get; } = new();
     public IChatClient? Model { get; init; }
+    public string PhotoFolder => Path.Combine(folder, "test-photos");
+    public int PhotoFiles => Directory.Exists(PhotoFolder) ? Directory.GetFiles(PhotoFolder).Length : 0;
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {

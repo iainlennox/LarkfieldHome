@@ -13,6 +13,7 @@ public class ScriptedModel(params object[] replies) : IChatClient
 {
     private readonly Queue<object> queue = new(replies);
     public List<List<string>> ToolsOffered { get; } = [];
+    public List<List<ChatMessage>> Sent { get; } = [];
 
     public static FunctionCallContent Call(string name, object? arguments = null) => new(Guid.NewGuid().ToString("n"), name,
         arguments is null ? null : JsonSerializer.Deserialize<Dictionary<string, object?>>(JsonSerializer.Serialize(arguments)));
@@ -20,13 +21,17 @@ public class ScriptedModel(params object[] replies) : IChatClient
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
         ToolsOffered.Add(options?.Tools?.Select(t => t.Name).ToList() ?? []);
+        Sent.Add(messages.ToList());
         return queue.Dequeue() switch
         {
             Exception ex => throw ex,
+            Func<Task<string>> slow => ReplyLater(slow),
             FunctionCallContent call => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, [call]))),
             var text => Task.FromResult(new ChatResponse(new ChatMessage(ChatRole.Assistant, (string)text)))
         };
     }
+
+    private static async Task<ChatResponse> ReplyLater(Func<Task<string>> reply) => new(new ChatMessage(ChatRole.Assistant, await reply()));
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     public object? GetService(Type serviceType, object? serviceKey = null) => null;

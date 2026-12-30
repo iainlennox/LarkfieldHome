@@ -2,6 +2,7 @@
 @inject TimeProvider Clock
 @{ ViewData["Title"] = "Orders at risk"; var r = Model.Value; var now = Clock.GetUtcNow(); }
 <h1>Orders at risk</h1>
+@if (ViewBag.OpenIncidents is int open) { <p><a href="/incidents">@IncidentText.Count(open)</a></p> }
 <p>@r.Rows.Count of @r.OpenLines open order lines due by @r.To.ToString("dddd d MMMM") can't be fulfilled in time.</p>
 <div class="scroll"><table>
     <thead><tr><th>Due</th><th>Order</th><th>Item</th><th>Warehouse</th><th class="n">Ordered</th><th class="n">Short</th><th>Why</th><th>What could help</th></tr></thead>

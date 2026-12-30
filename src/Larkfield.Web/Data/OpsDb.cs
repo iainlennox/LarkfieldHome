@@ -89,6 +89,26 @@ public class AuditEntry
     public Guid TransferId { get; set; }
 }
 
+public enum IncidentStatus { Open, Closed }
+
+public class QualityIncident
+{
+    public Guid Id { get; set; }
+    public string ItemNo { get; set; } = "";
+    public string Warehouse { get; set; } = "";
+    public int Quantity { get; set; }
+    public string Reason { get; set; } = "";
+    /// <summary>Exactly what the worker submitted.</summary>
+    public string Description { get; set; } = "";
+    /// <summary>File paths inside the photos folder.</summary>
+    public List<string> Photos { get; set; } = [];
+    public IncidentStatus Status { get; set; }
+    public string ReportedBy { get; set; } = "";
+    public DateTime ReportedAt { get; set; }
+    public string? ReviewedBy { get; set; }
+    public DateTime? ReviewedAt { get; set; }
+}
+
 public class OpsDb(DbContextOptions<OpsDb> options) : DbContext(options)
 {
     public DbSet<Item> Items => Set<Item>();
@@ -99,6 +119,7 @@ public class OpsDb(DbContextOptions<OpsDb> options) : DbContext(options)
     public DbSet<OutboxMessage> Outbox => Set<OutboxMessage>();
     public DbSet<StockCheckTask> Tasks => Set<StockCheckTask>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
+    public DbSet<QualityIncident> QualityIncidents => Set<QualityIncident>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -107,5 +128,7 @@ public class OpsDb(DbContextOptions<OpsDb> options) : DbContext(options)
         model.Entity<StockCheckTask>().Property(t => t.Id).ValueGeneratedNever();
         model.Entity<StockCheckTask>().Property(t => t.Counted).IsConcurrencyToken();
         model.Entity<OutboxMessage>().Property(m => m.Id).ValueGeneratedNever();
+        model.Entity<QualityIncident>().Property(i => i.Id).ValueGeneratedNever();
+        model.Entity<QualityIncident>().Property(i => i.Status).HasConversion<string>().IsConcurrencyToken();
     }
 }

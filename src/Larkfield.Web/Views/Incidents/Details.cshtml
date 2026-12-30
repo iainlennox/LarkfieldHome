@@ -1,0 +1,23 @@
+@model QualityIncident
+@{ ViewData["Title"] = "Quality incident"; }
+<h1>Quality incident: @ViewBag.Name</h1>
+<dl class="facts">
+    <dt>Status</dt><dd>@Model.Status</dd>
+    <dt>Item</dt><dd>@ViewBag.Name (@Model.ItemNo)</dd>
+    <dt>Damaged</dt><dd>@Model.Quantity</dd>
+    <dt>Warehouse</dt><dd>@Model.Warehouse</dd>
+    <dt>Why</dt><dd>@Model.Reason</dd>
+    <dt>Reported</dt><dd><time datetime="@Model.ReportedAt.ToString("s")Z">@Model.ReportedAt.ToString("d MMM yyyy HH:mm")</time> by @Model.ReportedBy</dd>
+    @if (Model.ReviewedAt is { } closed) { <dt>Closed</dt><dd><time datetime="@closed.ToString("s")Z">@closed.ToString("d MMM yyyy HH:mm")</time> by @Model.ReviewedBy</dd> }
+</dl>
+<h2>Description</h2>
+<p class="written">@Model.Description</p>
+<h2>Photographs</h2>
+<div class="photos">
+    @for (var n = 0; n < Model.Photos.Count; n++) { <a href="/incidents/@Model.Id/photos/@Model.Photos[n]"><img src="/incidents/@Model.Id/photos/@Model.Photos[n]" alt="Photograph @(n + 1) of the damage"></a> }
+</div>
+@if (Model.Status == IncidentStatus.Open && User.IsInRole(Roles.Manager))
+{
+    <form method="post" action="/incidents/@Model.Id/close" asp-antiforgery="true"><button>Close incident</button></form>
+}
+<p><a href="/incidents">All incidents</a></p>
