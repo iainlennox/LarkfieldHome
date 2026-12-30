@@ -70,6 +70,7 @@ public class AssistantTests
         var chat = new Conversation("x");
         await Ask(app, chat, "Move 20 lamps");
         await Decide(app, chat, chat.Waiting!.RequestId, false);
+        Assert.Contains("The user chose not to", AssistantService.Json(chat.Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Single().Result));
         await Ask(app, chat, "Move 20 lamps");
         await Ask(app, chat, "What day is it?");
         Assert.Null(chat.Waiting);
@@ -113,8 +114,25 @@ public class AssistantTests
         Assert.Contains("SO-1005", seen);
         Assert.DoesNotContain("SO-1002", seen);
         Assert.DoesNotContain("Glasgow", seen);
+        Assert.Contains("only covers Leeds", seen);
         Assert.All(model.ToolsOffered, t => Assert.DoesNotContain("request_transfer", t));
         Assert.Equal(0, await Transfers(app));
+    }
+
+    [Theory]
+    [InlineData("planner", "SO-1002", "\"At risk\"")]
+    [InlineData("planner", "SO-1001", "Can be fulfilled in time")]
+    [InlineData("planner", "SO-1008", "Due after this week")]
+    [InlineData("planner", "SO-0990", "Shipped")]
+    [InlineData("leeds", "SO-1002", "can't look up that order")]
+    [InlineData("leeds", "SO-9999", "can't look up that order")]
+    public async Task One_order_can_be_looked_up_if_the_user_may_see_it(string user, string order, string expected)
+    {
+        using var app = new TestApp { Model = new ScriptedModel(ScriptedModel.Call("get_order", new { orderNo = order }), "Done.") };
+        var chat = new Conversation("x");
+        await Ask(app, chat, "What about this order?", user);
+        var result = chat.Messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Single().Result;
+        Assert.Contains(expected, result is JsonElement { ValueKind: JsonValueKind.String } text ? text.GetString() : AssistantService.Json(result));
     }
 
     [Fact]
@@ -123,7 +141,7 @@ public class AssistantTests
         var model = new ScriptedModel("Hello.");
         using var app = new TestApp { Model = model };
         await Ask(app, new Conversation("x"), "Hello", "manager");
-        Assert.Equal(["find_orders_at_risk", "get_stock", "search_policies", "request_transfer"], model.ToolsOffered.Single());
+        Assert.Equal(["find_orders_at_risk", "get_order", "get_stock", "search_policies", "request_transfer"], model.ToolsOffered.Single());
     }
 
     [Fact]

@@ -6,7 +6,7 @@ namespace Larkfield.Web.Services;
 
 public record RiskRow(
     string Warehouse, string OrderNo, string Customer, string ItemNo, string ItemName, int Quantity, int Short, DateOnly DueDate,
-    string Reason, string OtherWarehouse, int FreeElsewhere, int AlreadyRequested)
+    string Reason, string OtherWarehouse, int FreeElsewhere, int AlreadyRequested, DateTimeOffset StockAsOf)
 {
     public int Suggested => Math.Min(Short - AlreadyRequested, FreeElsewhere);
 }
@@ -48,7 +48,8 @@ public class RiskReportService(OpsDb db, TimeProvider clock)
                 rows.Add(new RiskRow(warehouse, risk.Line.OrderNo, local.First(l => l.OrderNo == risk.Line.OrderNo).Customer,
                     risk.Line.ItemNo, names[risk.Line.ItemNo], risk.Line.Quantity, risk.Short, risk.Line.DueDate, reason, other,
                     await db.FreeAsync(risk.Line.ItemNo, other),
-                    transfers.Where(t => t.ItemNo == risk.Line.ItemNo && t.To == warehouse).Sum(t => t.Quantity)));
+                    transfers.Where(t => t.ItemNo == risk.Line.ItemNo && t.To == warehouse).Sum(t => t.Quantity),
+                    stock.Where(s => s.ItemNo == risk.Line.ItemNo && s.Warehouse == warehouse).Select(s => s.AsOf).SingleOrDefault()));
             }
         }
 
